@@ -1,5 +1,5 @@
  <p align="center">
-  <img src="assets/logo.png" width="550" alt="Cache Me If You Can Logo">
+  <img src="assets/Main.png" width="550" alt="Cache Me If You Can Logo">
 </p>
 
 <h1 align="center">Cache Me If You Can</h1>
