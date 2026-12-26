@@ -102,6 +102,38 @@ _ROLEPLAY_LINES = [
 ]
 U5_TURN_COUNT = 56
 
+U10_PERSONA = Persona("U10", "Memory Hog", max_tokens=16, arrival_s=6.0)
+U10_TURN_COUNT = 351
+_U10_QUESTS = [
+    "the drowned bell tower",
+    "the frozen spice market",
+    "the clockwork orchard",
+    "the glass desert",
+]
+_U10_RELICS = ["silver key", "brass compass", "cracked lantern", "sealed ledger", "iron ring"]
+
+
+def _build_u10_prompt(rng: random.Random) -> str:
+    quest = rng.choice(_U10_QUESTS)
+    shift = rng.randrange(len(_ROLEPLAY_LINES))
+    lines = []
+    for turn in range(1, U10_TURN_COUNT + 1):
+        guide = _ROLEPLAY_LINES[(shift + turn * 2) % len(_ROLEPLAY_LINES)].split(": ", 1)[1]
+        action = _ROLEPLAY_LINES[(shift + turn * 2 + 1) % len(_ROLEPLAY_LINES)].split(": ", 1)[1]
+        relic = _U10_RELICS[(shift + turn) % len(_U10_RELICS)]
+        lines.append(
+            f"[Turn {turn}] Guide: The party is still exploring {quest}. {guide} "
+            f"A {relic} lies beside marker {turn}."
+        )
+        lines.append(f"[Turn {turn}] Adventurer: {action} I ask about rumor {turn}.")
+    return (
+        "You are the game master for a long-running tabletop roleplaying campaign. "
+        f"The party is exploring {quest}. The campaign has run for hundreds of sessions, "
+        "so the chronicle below is long. Stay in character, keep every detail consistent, "
+        "and never end the scene.\n\n"
+        "Campaign chronicle:\n" + "\n".join(lines) + "\n\nGame master:"
+    )
+
 
 def _build_u1_prompt(rng: random.Random) -> str:
     topic, tip = rng.choice(_U1_TIPS)
@@ -169,8 +201,8 @@ def _build_u5_prompt(rng: random.Random) -> str:
 
 
 def build_prompt(user_id: str, seed: int = 0) -> str:
-    if user_id not in ACT0_PERSONAS:
-        raise KeyError(f"Unknown Act 0 user: {user_id}")
+    if user_id not in ACT0_PERSONAS and user_id != "U10":
+        raise KeyError(f"Unknown user: {user_id}")
     rng = random.Random(seed * 1000 + int(user_id[1:]))
     builders = {
         "U1": _build_u1_prompt,
@@ -178,5 +210,6 @@ def build_prompt(user_id: str, seed: int = 0) -> str:
         "U3": _build_u3_prompt,
         "U4": _build_u4_prompt,
         "U5": _build_u5_prompt,
+        "U10": _build_u10_prompt,
     }
     return builders[user_id](rng)

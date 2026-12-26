@@ -17,6 +17,7 @@
   --state-finished: #39c5cf;
   --state-cancelled: #ff7b72;
   --state-rejected: #f85149;
+  --state-failed: #ff4d4d;
 
   --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -97,6 +98,8 @@ body {
 }
 .mode-badge.replay { color: #79c0ff; border-color: rgba(88, 166, 255, 0.45); background: rgba(88, 166, 255, 0.08); }
 .mode-badge.complete { color: #d2a8ff; border-color: rgba(188, 140, 255, 0.45); background: rgba(188, 140, 255, 0.08); }
+.mode-badge.crashed { color: #ff7b72; border-color: rgba(248, 81, 73, 0.65); background: rgba(248, 81, 73, 0.16); font-weight: 700; }
+.mode-badge.crashed::before { content: "✕"; margin-right: 5px; }
 
 .clock { font-family: var(--mono); font-size: 12px; color: var(--text); white-space: nowrap; }
 
@@ -143,6 +146,7 @@ body {
 .hud-row { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
 .hud-label { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.7px; }
 .hud-value { font-family: var(--mono); font-size: 18px; font-weight: 650; line-height: 1.15; }
+.hud-value.oom { color: #ff7b72; }
 .hud-value.small { font-size: 13.5px; }
 .hud-note { color: var(--faint); font-size: 10.5px; }
 
@@ -238,6 +242,7 @@ body {
 .user-card.pinned { border-color: var(--id-color, var(--accent)); background: #0f1a25; box-shadow: inset 3px 0 0 var(--id-color, #33414f), 0 0 0 1px rgba(108, 182, 255, 0.18); }
 .user-card.state-finished { opacity: 0.86; }
 .user-card.state-cancelled, .user-card.state-rejected { opacity: 0.8; }
+.user-card.state-failed { opacity: 0.94; border-color: rgba(255, 77, 77, 0.5); }
 .user-card.state-queued { border-style: dashed; }
 
 .card-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -266,6 +271,7 @@ body {
 .state-badge.finished { color: var(--state-finished); background: rgba(57, 197, 207, 0.1); border-color: rgba(57, 197, 207, 0.4); }
 .state-badge.cancelled { color: var(--state-cancelled); background: rgba(255, 123, 114, 0.1); border-color: rgba(255, 123, 114, 0.4); }
 .state-badge.rejected { color: var(--state-rejected); background: rgba(248, 81, 73, 0.12); border-color: rgba(248, 81, 73, 0.45); }
+.state-badge.failed { color: #ffdcd4; background: rgba(255, 77, 77, 0.22); border-color: rgba(255, 77, 77, 0.7); font-weight: 700; }
 
 .card-line { display: flex; align-items: center; justify-content: space-between; gap: 7px; min-width: 0; }
 .card-label { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -288,6 +294,7 @@ body {
 }
 .state-finished .bar-fill { background: var(--state-finished); }
 .state-queued .bar-fill { background: var(--state-queued); }
+.state-failed .bar-fill { background: var(--state-failed); }
 
 .card-metrics { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-family: var(--mono); font-size: 10.5px; color: var(--muted); min-height: 15px; }
 .card-metrics b { color: var(--text); font-weight: 600; }
@@ -383,6 +390,7 @@ body {
 .lg-prefill { background: var(--state-prefill); }
 .lg-decode { background: var(--state-decode); height: 4px; border-radius: 99px; }
 .lg-finish { background: transparent; border-left: 2px solid var(--state-finished); width: 3px; height: 10px; }
+.lg-fail { background: transparent; border-left: 2px solid var(--state-failed); width: 3px; height: 10px; }
 
 .timeline { width: 100%; min-height: 120px; }
 .timeline svg { width: 100%; height: auto; display: block; }
@@ -398,6 +406,7 @@ body {
 .tl-token { fill: #3fb950; }
 .tl-finish { stroke: var(--state-finished); stroke-width: 1.6; }
 .tl-finish.cancelled, .tl-finish.rejected { stroke: var(--state-cancelled); }
+.tl-finish.failed { stroke: var(--state-failed); stroke-width: 2.4; }
 .tl-now { stroke: #f2f6fa; stroke-width: 1.1; opacity: 0.85; }
 .tl-now-label { fill: #f2f6fa; font-family: var(--mono); font-size: 9px; }
 
@@ -424,6 +433,9 @@ body {
 .spark-line { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .spark-dot { stroke: #0b0f14; stroke-width: 1; }
 .spark-empty { fill: #5d6e80; font-family: var(--mono); font-size: 10px; }
+.spark-limit { stroke: #6e7681; stroke-width: 0.6; stroke-dasharray: 2 2; }
+.spark-oom { stroke: #ff7b72; stroke-width: 0.9; stroke-dasharray: 1.5 1.5; }
+.spark-oom-dot { fill: #ff4d4d; stroke: #0b0f14; stroke-width: 0.8; }
 
 /* ---------- event stream ---------- */
 
@@ -471,6 +483,9 @@ body {
 .ev-badge.preempt { color: #d2a8ff; border-color: rgba(188, 140, 255, 0.4); }
 .ev-badge.kv { color: #f2cc60; border-color: rgba(210, 153, 34, 0.4); }
 .ev-badge.cancel, .ev-badge.reject { color: #ff7b72; border-color: rgba(255, 123, 114, 0.4); }
+.ev-badge.oom { color: #ffdcd4; background: rgba(255, 77, 77, 0.2); border-color: rgba(255, 77, 77, 0.65); font-weight: 700; }
+.ev-badge.probe { color: #79c0ff; border-color: rgba(88, 166, 255, 0.45); }
+.ev-badge.recovery { color: #d2a8ff; border-color: rgba(188, 140, 255, 0.45); }
 
 .foot { color: var(--faint); font-size: 10.5px; font-family: var(--mono); padding: 2px 2px 0; }
 

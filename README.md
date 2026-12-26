@@ -87,7 +87,7 @@ Establish a naive generation server and measure its behavior under concurrent si
 
 ### Act 01 — The OOM Crash
 
-Push the server beyond its memory budget. Investigate KV cache growth, VRAM allocation, and the consequences of CUDA out-of-memory errors.
+Push the server beyond its memory budget. Investigate KV cache growth, VRAM allocation, and the consequences of CUDA out-of-memory errors. Eight 27,994-token hogs drive the naive accept-all server past a 3.60 GiB allocator budget; it crashes at 22.3 s with 4 of 13 requests done. Probes show the CUDA context survives a Python allocator OOM — what is unrecoverable is the server's in-flight state. Write-up: [`docs/acts/act1_oom.md`](docs/acts/act1_oom.md).
 
 ### Act 02 — Continuous Batching
 
@@ -130,11 +130,11 @@ The server is tested against different request patterns designed to expose diffe
 | U7 — Burst Crowd | Simultaneous requests | Queueing and admission |
 | U8 — Prefix Twin | Shares prompts with others | Prefix reuse |
 | U9 — Rage Quitter | Cancels generation | Resource cleanup |
-| U10 — Memory Hog | Large prompt and output | Worst-case allocation |
+| U10 — Memory Hog | Huge prompt, short reply | Worst-case KV allocation |
 | U11 — Reconnector | Resumes or replays requests | Cache reuse and eviction |
 | U12 — Retry Storm | Repeatedly retries requests | Fairness and overload |
 
-The initial experiments focus on U1–U5. Additional users are introduced as the serving engine evolves.
+Act 0 focuses on U1–U5; Act 1 introduces U10 — Memory Hog (a 27,994-token prompt held concurrently by eight users). Additional users are introduced as the serving engine evolves.
 
 ---
 
@@ -181,9 +181,16 @@ Engine runs emit `events.jsonl` and `telemetry.jsonl` into `runs/actN/`. The das
 
 # export a self-contained offline HTML file
 .\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act0 --out runs\act0\dashboard.html
+
+# Act 1: run the OOM crash with the live dashboard (server stays open after the crash; Ctrl+C to stop)
+.\.venv\Scripts\python.exe scripts\act1_oom.py --seed 0 --dashboard
+
+# replay / export the Act 1 crash trace
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act1
+.\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act1 --out runs\act1\dashboard.html
 ```
 
-Deep links work in replay and exports: `dashboard.html#t=6.2` freezes at 6.2 s, and `dashboard.html#t=6.2&u=U4` also pins user U4 in the inspector.
+Deep links work in replay and exports: `dashboard.html#t=6.2` freezes at 6.2 s, and `dashboard.html#t=6.2&u=U4` also pins user U4 in the inspector. For the Act 1 crash, `#t=22.9&u=U10` lands just after the OOM with the failed request pinned.
 
 ---
 
@@ -199,6 +206,8 @@ cache-me-if-you-can/
 │   ├── engine/
 │   │   ├── events.py            # EventLog: events + telemetry, live subscribers
 │   │   ├── model_runner.py
+│   │   ├── naive_server.py      # Act 1 naive accept-all server + OOM probes
+│   │   ├── kv.py                # KV bytes-per-token math
 │   │   ├── scheduler/           # later acts
 │   │   ├── kv_cache/            # later acts
 │   │   └── prefix_cache/        # later acts
@@ -212,6 +221,7 @@ cache-me-if-you-can/
 │
 ├── scripts/
 │   ├── act0_baseline.py
+│   ├── act1_oom.py
 │   ├── serve_dashboard.py
 │   ├── export_dashboard.py
 │   └── ...
@@ -225,10 +235,15 @@ cache-me-if-you-can/
 │   ├── dashboard.md
 │   ├── diagrams/
 │   └── acts/
+│       ├── act0_baseline.md
+│       └── act1_oom.md
 │
 ├── tests/
 │   ├── test_events.py
-│   └── test_dashboard.py
+│   ├── test_dashboard.py
+│   ├── test_workload.py
+│   ├── test_kv.py
+│   └── test_naive_server.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)
 ├── app.py

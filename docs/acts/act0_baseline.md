@@ -89,4 +89,4 @@ See [`docs/dashboard.md`](../dashboard.md) for the event schema and panel defini
 
 ## 7. New failure uncovered → next act
 
-The baseline is slow and unfair, but nothing breaks visibly yet. **Act 1** turns up the pressure — longer histories, max tokens, and more concurrent users — until the GPU runs out of memory, and captures reserved vs used VRAM, the CUDA OOM, and the sticky-error state that makes later unrelated calls fail.
+The baseline is slow and unfair, but nothing breaks visibly yet. **Act 1 — The OOM Crash** ([`act1_oom.md`](act1_oom.md)) turns up the pressure: eight concurrent U10 Memory Hogs with 27,994-token prompts drive the naive accept-all server past its 3.60 GiB allocator budget. It captures reserved vs used VRAM, the CUDA OOM, and post-crash probes — which show the CUDA context staying healthy while the server itself cannot recover.

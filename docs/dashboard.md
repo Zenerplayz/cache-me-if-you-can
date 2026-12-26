@@ -27,12 +27,18 @@ moving timeline), not from hiding data behind a theme.
 | `PREEMPTED_SWAPPED` | purple | pause | dashed border, "KV on CPU: n blocks" | victim reason, retained blocks |
 | `PREEMPTED_RECOMPUTE` | amber | pause | dashed border, "KV discarded" | recompute cost estimate |
 | `FINISHED` | teal | check | dimmed card, finish summary | finish reason, tokens, TTFT, TPOT, latency |
+| `FAILED` | red | warning | red timeline stop marker, "OOM during prefill" | failure phase, CUDA error, allocator at OOM, KV never allocated / lost |
 | `CANCELLED` | red | x | puff/fade, "freed n blocks at t" | cancel time |
 | `REJECTED` | dark red | ban | stays in recent exits | rejection reason |
 
 Transitions are produced by events: `ARRIVE -> QUEUED`, `ADMIT -> PREFILL`,
-`FIRST_TOKEN -> DECODE`, `FINISH -> FINISHED`, `CANCEL -> CANCELLED`, `REJECT -> REJECTED`,
-`PREEMPT -> PREEMPTED_*`, `RESUME/SWAP_IN -> DECODE`.
+`FIRST_TOKEN -> DECODE`, `FINISH -> FINISHED`, `OOM -> FAILED`, `CANCEL -> CANCELLED`,
+`REJECT -> REJECTED`, `PREEMPT -> PREEMPTED_*`, `RESUME/SWAP_IN -> DECODE`.
+
+`FAILED` (Act 1) is sticky: the request never reaches FINISH, and `CUDA_PROBE` / `RECOVERY`
+events do not change its state — they annotate the run. A run whose event log contains an
+`OOM` event shows **CRASHED** as its mode badge (`CRASHED` after the live log closes, and
+`REPLAY · CRASHED` in replay/export).
 
 ## Screen layout
 
@@ -61,23 +67,31 @@ Transitions are produced by events: `ARRIVE -> QUEUED`, `ADMIT -> PREFILL`,
 Panels:
 
 - **HUD**: active/queued/preempted/done counts, KV pool blocks + %, VRAM allocated/reserved/
-  total, throughput, clock, act badge, mode, playback controls (replay only).
+  total (scaled to the allocator cap when one is active — the meta line shows `VRAM cap 60%` —
+  plus `in flight at crash` / `waiting at crash` notes and an `OOM` marker), throughput,
+  clock, act badge, mode (`LIVE`, `REPLAY`, `CRASHED`), playback controls (replay only).
 - **Users**: cards stay in canonical user order; click pins the inspector. Cards persist
-  through FINISHED/CANCELLED so before/after comparisons are easy.
+  through FINISHED/FAILED/CANCELLED so before/after comparisons are easy. A FAILED card shows
+  the failure phase, allocator snapshot, and "KV never allocated" / "KV cache lost"; the
+  crashed request is pinned by default (FAILED ranks above active, preempted, queued, and
+  terminal requests).
 - **Inspector**: exact metrics, prompt preview, live output text, per-token gap sparkline,
-  KV block count, peak VRAM from FINISH, per-user event log.
+  KV block count, peak VRAM from FINISH, per-user event log; for FAILED requests a Failure
+  phase, Allocator at OOM, and CUDA error row.
 - **Request timeline**: SVG lanes per user: queued hatch from arrival to admit, prefill block
   from admit to first token (split per chunk from Act 3), decode as one tick per token at its
-  real timestamp, preempt spans (Act 5), finish marker, live now-line. Prefill blocks are
-  drawn with a 5 px minimum width (tooltip keeps exact start/end/duration) because a 0.1 s
-  prefill is only ~4 px wide on a 25 s axis. Live mode polls every 60 ms so short PREFILL
-  states are not skipped.
+  real timestamp, preempt spans (Act 5), finish marker (red and thicker for FAILED), live
+  now-line. Prefill blocks are drawn with a 5 px minimum width (tooltip keeps exact
+  start/end/duration) because a 0.1 s prefill is only ~4 px wide on a 25 s axis. Live mode
+  polls every 60 ms so short PREFILL states are not skipped.
 - **Step waterfall**: newest ticks at the bottom; each row is one model forward pass and lists
   `[user phase(tokens)]` entries plus total step ms. This is where continuous batching
   (multiple decodes), chunked prefill (chunk + decodes in one tick) and preemption become
   directly visible.
 - **Telemetry**: sparklines over ticks: step ms, batch size, queue depth, VRAM allocated vs
-  reserved, output tokens/s; KV block counters (used/free/shared/cached) from Act 4.
+  reserved, output tokens/s; KV block counters (used/free/shared/cached) from Act 4. The
+  VRAM chart draws a dashed budget line when `vram.limit` is present and a red marker at the
+  OOM instant.
 - **Event stream**: chronological tail with literal types, filters, follow-tail toggle,
   click-to-pin.
 
@@ -109,6 +123,9 @@ and JSONL files `runs/actN/events.jsonl` + `telemetry.jsonl`. `t` is seconds sin
 | `KV_ALLOC` / `KV_FREE` | Act 4 block manager | `blocks, used, total` |
 | `PREFIX_HIT` / `PREFIX_EVICT` | Act 6 radix cache | `matched_blocks, refcount, evicted` |
 | `FINISH` | request ends | `finish_reason, prompt_tokens, output_tokens, ttft_s, tpot_s, latency_s, peak_allocated_mb, peak_reserved_mb, text` |
+| `OOM` | Act 1 allocation fails; request goes FAILED | `phase, error, prompt_tokens, kv_bytes_per_token, prompt_kv_mb, allocated_mb, reserved_mb, free_mb, limit_mb, total_mb, weights_mb, held_requests, held_tokens, held_kv_mb, freed_requests, freed_tokens, freed_kv_mb, vram_fraction` |
+| `CUDA_PROBE` | Act 1 diagnostics after the OOM | `name, ok, detail, t, allocated_mb, reserved_mb, free_mb` |
+| `RECOVERY` | Act 1 diagnostic sequence ends | `context_ok, engine_state_lost, naive_server_action, restart_required, freed_requests, freed_tokens, freed_kv_mb, message` |
 
 ### Telemetry record (one per GPU tick)
 
@@ -120,8 +137,9 @@ and JSONL files `runs/actN/events.jsonl` + `telemetry.jsonl`. `t` is seconds sin
  "vram": {"allocated": 3250585600, "reserved": 3565158400, "total": 6442450944}}
 ```
 
-Later acts add `kv: {used, total, shared, cached}` and `preemptions`. Active/queued counts,
-batch size, queue depth and throughput are derived client-side from events + ticks.
+`vram.limit` is present when an allocator cap is active (Act 1; bytes). Later acts add
+`kv: {used, total, shared, cached}` and `preemptions`. Active/queued counts, batch size,
+queue depth and throughput are derived client-side from events + ticks.
 
 ## Architecture (option A: no UI framework)
 
@@ -138,9 +156,11 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 ```
 
 - **Live**: engine run starts the server in a daemon thread; browser polls `/api/live` every
-  150 ms for new events/ticks and uses server elapsed time as the playback clock. When the
+  60 ms for new events/ticks and uses server elapsed time as the playback clock. When the
   engine closes the log, the final poll carries `closed: true` and the dashboard freezes on
-  the complete trace. The timeline axis expands as the run grows.
+  the complete trace (if the log contains an `OOM` event, it shows the `CRASHED` badge). The
+  timeline axis expands as the run grows. `#u=...` hash pinning applies to replay and exports;
+  live mode pins the crashed request automatically.
 - **Replay**: server serves saved `runs/actN/` files via `/api/run`; browser clock is
   controllable (play/pause/step/speed/scrub). Same reducer and renderer. The axis snaps to
   nice round step sizes, and the URL hash supports deep links, e.g.
@@ -156,6 +176,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 - `src/dashboard/server.py` — HTTP server, `/api/live`, `/api/run`, payload builder.
 - `scripts/serve_dashboard.py` — replay server CLI.
 - `scripts/export_dashboard.py` — self-contained HTML exporter.
+- `scripts/act1_oom.py` — Act 1 run script; emits `OOM` / `CUDA_PROBE` / `RECOVERY` and
+  supports `--dashboard` (the server stays open after the crash; Ctrl+C to stop).
 - `src/engine/events.py` — `EventLog` used by runner and scripts.
 - `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
   export tests.
@@ -171,13 +193,21 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 
 # offline single-file export
 .\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act0 --out runs\act0\dashboard.html
+
+# Act 1 — live dashboard, replay, and export (deep link to the OOM: #t=22.9&u=U10)
+.\.venv\Scripts\python.exe scripts\act1_oom.py --seed 0 --dashboard
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act1
+.\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act1 --out runs\act1\dashboard.html
 ```
 
 ## Rollout by act
 
-- **v0 (now)**: Act 0 events + telemetry, live/replay dashboard, users, timeline, waterfall,
+- **v0 (Act 0)**: events + telemetry, live/replay dashboard, users, timeline, waterfall,
   telemetry, event stream, inspector. KV pool shown as "n/a until Act 4".
-- **Act 1**: VRAM timeline + sticky-error/OOM events.
+- **Act 1 (done)**: allocator budget on the VRAM chart, `OOM` / `CUDA_PROBE` / `RECOVERY`
+  events, `FAILED` request state, `CRASHED` badge, crash HUD notes, auto-pin of the failed
+  request. OOM is a Python allocator error, not a poisoned CUDA context (see
+  [`docs/acts/act1_oom.md`](acts/act1_oom.md)).
 - **Act 2**: waterfall shows multi-request batches; timeline queue bars shrink.
 - **Act 3**: prefill chunk segments; decode ticks stay regular during U3's prefill.
 - **Act 4**: KV block grid (used/free/cached), block table in inspector, fragmentation view.

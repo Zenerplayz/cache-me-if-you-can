@@ -1,5 +1,13 @@
-from sim.users import ACT0_PERSONAS
-from sim.workload import build_act0_workload
+import pytest
+
+from sim.users import ACT0_PERSONAS, U10_PERSONA, build_prompt
+from sim.workload import (
+    ACT1_HOG_ARRIVAL_S,
+    ACT1_HOG_COUNT,
+    ACT1_HOG_STAGGER_S,
+    build_act0_workload,
+    build_act1_workload,
+)
 
 
 def test_same_seed_is_identical():
@@ -34,3 +42,49 @@ def test_prompt_sizes_cover_the_act0_stress_profile():
     assert lengths["U3"] > 700
     assert lengths["U4"] > 250
     assert lengths["U5"] > 600
+
+
+def test_act1_extends_act0_with_u10_memory_hogs():
+    act0 = build_act0_workload(seed=3)
+    workload = build_act1_workload(seed=3)
+    assert workload.name == "act1_oom"
+    assert workload.seed == 3
+    assert workload.requests[:5] == act0.requests
+    hogs = workload.requests[5:]
+    assert len(hogs) == ACT1_HOG_COUNT
+    assert all(r.user_id == "U10" for r in hogs)
+    assert [r.arrival_s for r in hogs] == [
+        ACT1_HOG_ARRIVAL_S + i * ACT1_HOG_STAGGER_S for i in range(ACT1_HOG_COUNT)
+    ]
+    assert all(r.max_tokens == U10_PERSONA.max_tokens for r in hogs)
+    assert all(r.prompt == hogs[0].prompt for r in hogs)
+    ids = [r.request_id for r in workload.requests]
+    assert len(ids) == len(set(ids))
+
+
+def test_act1_hog_prompt_is_long_and_seeded():
+    a = build_act1_workload(seed=0)
+    b = build_act1_workload(seed=0)
+    assert a == b
+    hog = a.requests[-1]
+    assert hog.prompt.startswith("You are the game master")
+    assert "[Turn 351]" in hog.prompt
+    assert len(hog.prompt) > 100_000
+    assert build_prompt("U10", seed=1) != hog.prompt
+    assert build_act1_workload(seed=1).requests[5].prompt != hog.prompt
+
+
+def test_act1_hogs_param_and_validation():
+    workload = build_act1_workload(seed=0, hogs=2)
+    assert len(workload.requests) == 7
+    assert [r.arrival_s for r in workload.requests[5:]] == [
+        ACT1_HOG_ARRIVAL_S,
+        ACT1_HOG_ARRIVAL_S + ACT1_HOG_STAGGER_S,
+    ]
+    with pytest.raises(ValueError):
+        build_act1_workload(seed=0, hogs=0)
+
+
+def test_unknown_user_is_rejected():
+    with pytest.raises(KeyError):
+        build_prompt("U99", seed=0)

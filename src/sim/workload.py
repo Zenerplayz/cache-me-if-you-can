@@ -1,9 +1,12 @@
 from dataclasses import dataclass
 
 from engine.request import Request
-from sim.users import ACT0_PERSONAS, build_prompt
+from sim.users import ACT0_PERSONAS, U10_PERSONA, build_prompt
 
 ACT0_USER_ORDER = ["U1", "U2", "U3", "U4", "U5"]
+ACT1_HOG_COUNT = 8
+ACT1_HOG_ARRIVAL_S = 6.0
+ACT1_HOG_STAGGER_S = 0.05
 
 
 @dataclass(frozen=True)
@@ -31,3 +34,23 @@ def build_act0_workload(seed: int = 0) -> Workload:
             )
         )
     return Workload(name="act0_baseline", seed=seed, requests=tuple(requests))
+
+
+def build_act1_workload(seed: int = 0, hogs: int = ACT1_HOG_COUNT) -> Workload:
+    if hogs < 1:
+        raise ValueError(f"hogs must be >= 1, got {hogs}")
+    base = build_act0_workload(seed)
+    requests = list(base.requests)
+    hog_prompt = build_prompt("U10", seed)
+    for i in range(hogs):
+        index = len(requests)
+        requests.append(
+            Request(
+                request_id=make_request_id(index, "U10"),
+                user_id="U10",
+                prompt=hog_prompt,
+                max_tokens=U10_PERSONA.max_tokens,
+                arrival_s=ACT1_HOG_ARRIVAL_S + i * ACT1_HOG_STAGGER_S,
+            )
+        )
+    return Workload(name="act1_oom", seed=seed, requests=tuple(requests))

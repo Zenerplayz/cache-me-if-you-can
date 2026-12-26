@@ -1,8 +1,9 @@
 (() => {
   "use strict";
 
-  const TERMINAL = new Set(["FINISHED", "CANCELLED", "REJECTED"]);
+  const TERMINAL = new Set(["FINISHED", "CANCELLED", "REJECTED", "FAILED"]);
   const GIB = 1024 ** 3;
+  const MIB = 2 ** 20;
 
   const PERSONAS = {
     U1: { name: "Quick Chatter", color: "#58a6ff" },
@@ -10,6 +11,7 @@
     U3: { name: "Prompt Bomber", color: "#ff9e64" },
     U4: { name: "RAG Reader", color: "#a78bfa" },
     U5: { name: "Roleplayer", color: "#e5d45c" },
+    U10: { name: "Memory Hog", color: "#ff5f6d" },
   };
   const FALLBACK_COLORS = [
     "#4dd0e1", "#ff8a65", "#ba68c8", "#9ccc65", "#ffd54f",
@@ -25,12 +27,14 @@
     FINISHED: { label: "FINISHED", icon: "✓", cls: "finished" },
     CANCELLED: { label: "CANCELLED", icon: "✕", cls: "cancelled" },
     REJECTED: { label: "REJECTED", icon: "⛔", cls: "rejected" },
+    FAILED: { label: "FAILED", icon: "✕", cls: "failed" },
   };
 
   const EVENT_TYPES = [
     "ARRIVE", "ADMIT", "PREFILL", "PREFILL_CHUNK", "FIRST_TOKEN", "DECODE",
     "PREEMPT", "SWAP_OUT", "SWAP_IN", "RECOMPUTE", "RESUME", "CANCEL",
     "REJECT", "KV_ALLOC", "KV_FREE", "PREFIX_HIT", "PREFIX_EVICT", "FINISH",
+    "OOM", "CUDA_PROBE", "RECOVERY",
   ];
 
   const BADGE_KIND = {
@@ -52,6 +56,9 @@
     PREFIX_EVICT: "kv",
     CANCEL: "cancel",
     REJECT: "reject",
+    OOM: "oom",
+    CUDA_PROBE: "probe",
+    RECOVERY: "recovery",
   };
 
   const el = {};
@@ -73,6 +80,7 @@
     arrivalTimes: [],
     admitTimes: [],
     maxT: 0,
+    crashed: false,
   };
 
   // Folded state at the current clock.
@@ -85,6 +93,8 @@
     vram: null,
     kv: null,
     preemptions: 0,
+    oom: null,
+    recovery: null,
   };
 
   const store = {
@@ -177,12 +187,15 @@
     const admits = [];
     const outputs = [];
     let maxT = 0;
+    let crashed = false;
     for (const e of D.events) {
       if (e.t > maxT) maxT = e.t;
       if (e.type === "ARRIVE") arrivals.push(e.t);
       else if (e.type === "ADMIT") admits.push(e.t);
       else if (e.type === "FIRST_TOKEN" || e.type === "DECODE") outputs.push(e.t);
+      else if (e.type === "OOM") crashed = true;
     }
+    D.crashed = crashed;
     for (const tk of D.ticks) if (tk.t > maxT) maxT = tk.t;
     arrivals.sort((a, b) => a - b);
     admits.sort((a, b) => a - b);
@@ -232,6 +245,8 @@
     S.vram = null;
     S.kv = null;
     S.preemptions = 0;
+    S.oom = null;
+    S.recovery = null;
   }
 
   function foldTo(clock) {
@@ -290,6 +305,11 @@
       rejectReason: null,
       prefixHits: 0,
       queuePos: null,
+      oomPhase: null,
+      oomReason: null,
+      oomAllocMb: null,
+      oomReservedMb: null,
+      oomLimitMb: null,
     };
   }
 
@@ -447,6 +467,38 @@
         if (typeof d.text === "string") req.finishText = d.text;
         return;
       }
+      case "OOM": {
+        const req = getReq(ev);
+        if (req) {
+          if (!TERMINAL.has(req.state)) {
+            req.finishT = t;
+            req.state = "FAILED";
+            req.stateSince = t;
+          }
+          req.oomPhase = typeof d.phase === "string" ? d.phase : "forward";
+          req.oomReason = typeof d.error === "string" ? d.error : "CUDA out of memory";
+          if (Number.isFinite(d.allocated_mb)) req.oomAllocMb = d.allocated_mb;
+          if (Number.isFinite(d.reserved_mb)) req.oomReservedMb = d.reserved_mb;
+          if (Number.isFinite(d.limit_mb)) req.oomLimitMb = d.limit_mb;
+        }
+        S.oom = { t, ...d };
+        if (Number.isFinite(d.allocated_mb) && Number.isFinite(d.reserved_mb) && Number.isFinite(d.total_mb)) {
+          S.vram = {
+            allocated: d.allocated_mb * MIB,
+            reserved: d.reserved_mb * MIB,
+            total: d.total_mb * MIB,
+            free: Number.isFinite(d.free_mb) ? d.free_mb * MIB : 0,
+            oom: true,
+          };
+          if (Number.isFinite(d.limit_mb)) S.vram.limit = d.limit_mb * MIB;
+        }
+        return;
+      }
+      case "CUDA_PROBE":
+        return;
+      case "RECOVERY":
+        S.recovery = d;
+        return;
       case "KV_ALLOC": {
         const req = ev.request_id ? getReq(ev) : null;
         if (req && Number.isFinite(d.blocks)) req.blocks = d.blocks;
@@ -544,6 +596,13 @@
         return `prefix evict · ${d.evicted ?? "?"} blocks`;
       case "FINISH":
         return `finish (${d.finish_reason ?? "?"}) · ${d.output_tokens ?? "?"} tok · TTFT ${fmtNum(d.ttft_s, 3)} s · TPOT ${fmtNum(d.tpot_s, 4)} s · lat ${fmtNum(d.latency_s, 2)} s`;
+      case "OOM":
+        return `OOM in ${d.phase ?? "forward"} · ${d.prompt_tokens ?? "?"} tok prompt (+${fmtNum(d.prompt_kv_mb, 1)} MiB KV) · ` +
+          `held ${d.held_requests ?? "?"} KV = ${fmtNum(d.held_kv_mb, 0)} MiB · alloc ${fmtNum(d.allocated_mb, 1)} / ${fmtNum(d.limit_mb, 1)} MiB · ${d.error ?? ""}`;
+      case "CUDA_PROBE":
+        return `${d.name ?? "probe"} · ${d.ok ? "ok" : "failed"} · ${d.detail ?? ""}`;
+      case "RECOVERY":
+        return d.message ?? "recovery completed";
       default: {
         const s = JSON.stringify(d);
         if (!s || s === "{}") return "(no data)";
@@ -566,6 +625,7 @@
     if (meta.dtype) parts.push(meta.dtype);
     if (meta.device) parts.push(String(meta.device).toUpperCase());
     if (meta.seed != null) parts.push(`seed ${meta.seed}`);
+    if (meta.vram_fraction != null) parts.push(`VRAM cap ${(meta.vram_fraction * 100).toFixed(0)}%`);
     setText(el.actSub, parts.length ? parts.join(" · ") : "unknown run");
   }
 
@@ -573,12 +633,20 @@
     const badge = el.modeBadge;
     if (store.mode === "live") {
       if (store.live && store.live.closed) {
-        badge.textContent = "COMPLETE";
-        badge.className = "mode-badge complete";
+        if (D.crashed) {
+          badge.textContent = "CRASHED";
+          badge.className = "mode-badge crashed";
+        } else {
+          badge.textContent = "COMPLETE";
+          badge.className = "mode-badge complete";
+        }
       } else {
         badge.textContent = "LIVE";
         badge.className = "mode-badge live";
       }
+    } else if (D.crashed) {
+      badge.textContent = `${store.modeText || "REPLAY"} · CRASHED`;
+      badge.className = "mode-badge crashed";
     } else {
       badge.textContent = store.modeText || "REPLAY";
       badge.className = "mode-badge replay";
@@ -611,13 +679,17 @@
   }
 
   function renderHud(clock, visTk, counts) {
+    const dead = S.oom != null;
     setText(el.hudActive, String(counts.active));
     setText(el.hudQueued, String(counts.queued));
+    setText(el.hudActiveNote, dead ? "in flight at crash" : "prefill + decode");
+    setText(el.hudQueuedNote, dead ? "waiting at crash" : "waiting to start");
     setText(el.hudPreempted, String(counts.preempted));
     setText(el.hudDone, `${counts.finished}/${counts.arrived}`);
     const exits = [];
     if (counts.cancelled) exits.push(`${counts.cancelled} cancelled`);
     if (counts.rejected) exits.push(`${counts.rejected} rejected`);
+    if (counts.failed) exits.push(`${counts.failed} failed (OOM)`);
     setText(el.hudDoneNote, exits.length ? exits.join(" · ") : "arrived requests");
 
     if (S.kv && Number.isFinite(S.kv.total) && S.kv.total > 0) {
@@ -635,13 +707,25 @@
       const a = S.vram.allocated;
       const r = S.vram.reserved;
       const tot = S.vram.total;
+      const hasLimit = Number.isFinite(S.vram.limit) && S.vram.limit > 0;
+      const budget = hasLimit ? S.vram.limit : tot;
       setText(el.hudVram, `${(a / GIB).toFixed(2)} / ${(r / GIB).toFixed(2)} GiB`);
-      setText(
-        el.hudVramNote,
-        `alloc / reserved · of ${(tot / GIB).toFixed(2)} GiB · ${((r / tot) * 100).toFixed(0)}% reserved`,
-      );
-      el.hudVramAlloc.style.width = `${clampPct((a / tot) * 100)}%`;
-      el.hudVramReserved.style.width = `${clampPct((r / tot) * 100)}%`;
+      let note;
+      if (S.vram.oom) {
+        note = `OOM here · budget ${(budget / GIB).toFixed(2)} GiB · ${((r / budget) * 100).toFixed(0)}% reserved`;
+      } else if (hasLimit) {
+        note = `alloc / reserved · budget ${(budget / GIB).toFixed(2)} GiB · ${((r / budget) * 100).toFixed(0)}% reserved`;
+      } else {
+        note = `alloc / reserved · of ${(tot / GIB).toFixed(2)} GiB · ${((r / tot) * 100).toFixed(0)}% reserved`;
+      }
+      setText(el.hudVramNote, note);
+      if (el.hudVram.classList.contains("oom") !== !!S.vram.oom) {
+        el.hudVram.classList.toggle("oom", !!S.vram.oom);
+      }
+      const wAlloc = `${clampPct((a / budget) * 100)}%`;
+      const wRes = `${clampPct((r / budget) * 100)}%`;
+      if (el.hudVramAlloc.style.width !== wAlloc) el.hudVramAlloc.style.width = wAlloc;
+      if (el.hudVramReserved.style.width !== wRes) el.hudVramReserved.style.width = wRes;
     } else {
       const anyTicks = visTk > 0;
       setText(el.hudVram, anyTicks ? "n/a" : "waiting");
@@ -823,6 +907,19 @@
         kvText = "no KV allocated";
         break;
       }
+      case "FAILED": {
+        label = `failed at ${req.finishT != null ? req.finishT.toFixed(2) : "—"} s`;
+        progress = progressFor();
+        metricsHtml = `<span>phase <b>${esc(req.oomPhase || "forward")}</b></span>` +
+          (req.oomLimitMb != null
+            ? `<span>alloc <b>${fmtNum(req.oomAllocMb, 0)} / ${fmtNum(req.oomLimitMb, 0)}</b> MiB</span>`
+            : "");
+        text = req.text || req.promptPreview || "(failed before output)";
+        promptStyle = !req.text;
+        footNote = `OOM during ${req.oomPhase || "forward"}`;
+        kvText = req.oomPhase === "decode" ? "KV cache lost" : "KV never allocated";
+        break;
+      }
       default:
         break;
     }
@@ -882,26 +979,35 @@
 
   // ---------- inspector ----------
 
+  function pinRank(r) {
+    if (r.state === "FAILED") return 0;
+    if (r.state === "PREFILL" || r.state === "DECODE") return 1;
+    if (r.state === "PREEMPTED_SWAPPED" || r.state === "PREEMPTED_RECOMPUTE") return 2;
+    if (r.state === "QUEUED") return 3;
+    return 4;
+  }
+
   function pickPinnedRequest() {
     const userId = store.pinned;
     if (!userId) return null;
     let best = null;
-    let bestActive = false;
+    let bestRank = Infinity;
     for (const id of S.order) {
       const r = S.requests.get(id);
       if (!r || r.userId !== userId) continue;
-      const active = !TERMINAL.has(r.state);
-      if (!best || (active && !bestActive) || (active === bestActive && r.arrivalT >= best.arrivalT)) {
+      const rank = pinRank(r);
+      if (!best || rank < bestRank || (rank === bestRank && r.arrivalT >= best.arrivalT)) {
         best = r;
-        bestActive = active;
+        bestRank = rank;
       }
     }
     return best;
   }
 
   function renderGaps(req, clock) {
+    const failed = req.state === "FAILED";
     const key = req.firstTokenT == null
-      ? `w:${req.requestId}:${req.admitT}:${Math.floor(clock * 10)}`
+      ? `w:${req.requestId}:${req.admitT}:${failed ? "failed" : Math.floor(clock * 10)}`
       : `${req.requestId}:${req.outputTokens}:${req.firstTokenT}:${req.admitT}`;
     if (el.inspGaps._key === key) return;
     el.inspGaps._key = key;
@@ -914,10 +1020,15 @@
     let left;
     let right;
     if (req.firstTokenT == null) {
-      left = "no tokens yet";
-      right = req.admitT != null
-        ? `prefilling ${Math.max(0, clock - req.admitT).toFixed(2)} s`
-        : `waiting in queue ${Math.max(0, clock - req.arrivalT).toFixed(2)} s`;
+      if (failed) {
+        left = "no tokens";
+        right = `failed during ${req.oomPhase || "forward"}`;
+      } else {
+        left = "no tokens yet";
+        right = req.admitT != null
+          ? `prefilling ${Math.max(0, clock - req.admitT).toFixed(2)} s`
+          : `waiting in queue ${Math.max(0, clock - req.arrivalT).toFixed(2)} s`;
+      }
     } else {
       const ttftS = req.admitT != null ? req.firstTokenT - req.admitT : null;
       left = `TTFT ${ttftS != null ? ttftS.toFixed(3) : "—"} s · ${gaps.length} gap${gaps.length === 1 ? "" : "s"}`;
@@ -1029,6 +1140,14 @@
       ["Arrived / state", `${req.arrivalT.toFixed(2)} s · ${st.label} ` +
         (terminalAt ? `at ${req.finishT.toFixed(2)} s` : `for ${Math.max(0, clock - req.stateSince).toFixed(2)} s`)],
     ];
+    if (req.state === "FAILED") {
+      rows.push(["Failure phase", req.oomPhase || "forward"]);
+      rows.push([
+        "Allocator at OOM",
+        `${fmtNum(req.oomAllocMb, 1)} / ${fmtNum(req.oomReservedMb, 1)} / ${fmtNum(req.oomLimitMb, 1)} MiB (alloc / reserved / limit)`,
+      ]);
+      rows.push(["CUDA error", req.oomReason || "CUDA out of memory"]);
+    }
     const mhtml = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
     if (el.inspMetrics._html !== mhtml) {
       el.inspMetrics.innerHTML = mhtml;
@@ -1038,7 +1157,10 @@
     setText(el.inspPrompt, req.promptPreview || "(no prompt preview captured)");
 
     const streaming = req.state === "DECODE";
-    const outText = (req.finishText ?? req.text) || (req.firstTokenT == null ? "" : "…");
+    let outText = (req.finishText ?? req.text) || (req.firstTokenT == null ? "" : "…");
+    if (req.state === "FAILED" && !outText) {
+      outText = `(no output — request failed with CUDA out of memory during ${req.oomPhase || "forward"})`;
+    }
     if (el.inspOutput._text !== outText) {
       el.inspOutput.textContent = outText;
       el.inspOutput._text = outText;
@@ -1189,9 +1311,11 @@
 
       if (r.finishT != null && r.finishT <= clock && TERMINAL.has(r.state)) {
         const fx = x(r.finishT);
-        const cancelled = r.state === "CANCELLED" || r.state === "REJECTED";
+        let markCls = "";
+        if (r.state === "FAILED") markCls = " failed";
+        else if (r.state === "CANCELLED" || r.state === "REJECTED") markCls = " cancelled";
         parts.push(
-          `<line class="tl-finish${cancelled ? " cancelled" : ""}" x1="${fx.toFixed(1)}" y1="${(y + 5).toFixed(1)}" x2="${fx.toFixed(1)}" y2="${(y + rowH - 5).toFixed(1)}">` +
+          `<line class="tl-finish${markCls}" x1="${fx.toFixed(1)}" y1="${(y + 5).toFixed(1)}" x2="${fx.toFixed(1)}" y2="${(y + rowH - 5).toFixed(1)}">` +
           `<title>${esc(stLabel(r.state))} at ${r.finishT.toFixed(3)} s</title></line>`,
         );
       }
@@ -1302,7 +1426,7 @@
   }
 
   function renderCharts(visTk) {
-    const sig = `${S.epoch}:${visTk}`;
+    const sig = `${S.epoch}:${visTk}:${S.oom ? S.oom.t : ""}`;
     if (cache.chartSig === sig) return;
     cache.chartSig = sig;
     const byKey = {};
@@ -1367,15 +1491,48 @@
         const alloc = vt.map((tk) => tk.vram.allocated / GIB);
         const res = vt.map((tk) => tk.vram.reserved / GIB);
         const total = vt[vt.length - 1].vram.total / GIB;
+        const limit = S.vram && Number.isFinite(S.vram.limit) && S.vram.limit > 0
+          ? S.vram.limit / GIB
+          : null;
         const peakRes = Math.max(...res);
+        const oom = S.oom && Number.isFinite(S.oom.reserved_mb) ? S.oom : null;
+        const oomRes = oom ? oom.reserved_mb / 1024 : 0;
+        let scaleMax = Math.max(peakRes * 1.12, 0.05);
+        if (limit) scaleMax = Math.max(scaleMax, limit * 1.06);
+        if (oom) scaleMax = Math.max(scaleMax, oomRes * 1.08);
         drawChart(
           c.svg,
           [{ vals: res, color: "#8b7bd8" }, { vals: alloc, color: "#4c9be8" }],
-          Math.max(peakRes * 1.12, 0.05),
+          scaleMax,
         );
-        setText(c.head, `${alloc[alloc.length - 1].toFixed(2)} / ${res[res.length - 1].toFixed(2)} GiB`);
+        const W = 160;
+        const H = 46;
+        const n = vt.length;
+        const sx = (i) => (n === 1 ? W - 3 : 2 + (i / (n - 1)) * (W - 6));
+        const sy = (v) => (H - 4) - (Math.min(Math.max(v, 0), scaleMax) / scaleMax) * (H - 8);
+        let overlay = "";
+        if (limit) {
+          const yl = sy(limit);
+          overlay += `<line class="spark-limit" x1="2" y1="${yl.toFixed(1)}" x2="${W - 2}" y2="${yl.toFixed(1)}">` +
+            `<title>allocator budget ${limit.toFixed(2)} GiB</title></line>`;
+        }
+        if (oom) {
+          let k = 0;
+          while (k < n && vt[k].t <= oom.t) k += 1;
+          const ox = k <= 0 ? 2 : sx(Math.min(k - 1, n - 1));
+          const oy = sy(oomRes);
+          overlay += `<line class="spark-oom" x1="${ox.toFixed(1)}" y1="2" x2="${ox.toFixed(1)}" y2="${H - 2}"></line>` +
+            `<circle class="spark-oom-dot" cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="2.2">` +
+            `<title>OOM at t=${oom.t.toFixed(2)} s · reserved ${oomRes.toFixed(2)} GiB · alloc ${(oom.allocated_mb / 1024).toFixed(2)} GiB</title></circle>`;
+        }
+        if (overlay) c.svg.innerHTML += overlay;
+        const headAlloc = oom ? oom.allocated_mb / 1024 : alloc[alloc.length - 1];
+        const headRes = oom ? oomRes : res[res.length - 1];
+        setText(c.head, `${headAlloc.toFixed(2)} / ${headRes.toFixed(2)} GiB`);
         setText(c.footL, `reserved peak ${peakRes.toFixed(2)} GiB`);
-        setText(c.footR, `of ${total.toFixed(2)} GiB total`);
+        if (oom) setText(c.footR, `OOM at ${oom.t.toFixed(2)} s`);
+        else if (limit) setText(c.footR, `budget ${limit.toFixed(2)} GiB`);
+        else setText(c.footR, `of ${total.toFixed(2)} GiB total`);
       }
     }
     {
@@ -1469,6 +1626,7 @@
     let finished = 0;
     let cancelled = 0;
     let rejected = 0;
+    let failed = 0;
     for (const id of S.order) {
       const r = S.requests.get(id);
       if (!r) continue;
@@ -1482,6 +1640,7 @@
         else if (r.state === "FINISHED") finished += 1;
         else if (r.state === "CANCELLED") cancelled += 1;
         else if (r.state === "REJECTED") rejected += 1;
+        else if (r.state === "FAILED") failed += 1;
       }
     }
     queued.sort((a, b) => (a.arrivalT - b.arrivalT) || (a.requestId < b.requestId ? -1 : 1));
@@ -1497,6 +1656,7 @@
       finished,
       cancelled,
       rejected,
+      failed,
       arrived: S.order.length,
     });
     renderUsers(clock);
