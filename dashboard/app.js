@@ -626,6 +626,8 @@
     if (meta.device) parts.push(String(meta.device).toUpperCase());
     if (meta.seed != null) parts.push(`seed ${meta.seed}`);
     if (meta.policy) parts.push(`${meta.policy} batching`);
+    if (meta.mode === "full") parts.push("full prefill");
+    else if (meta.chunk_size != null) parts.push(`chunk ${meta.chunk_size} tok`);
     if (meta.vram_fraction != null) parts.push(`VRAM cap ${(meta.vram_fraction * 100).toFixed(0)}%`);
     setText(el.actSub, parts.length ? parts.join(" · ") : "unknown run");
   }

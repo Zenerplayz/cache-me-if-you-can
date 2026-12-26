@@ -1,7 +1,14 @@
 from dataclasses import dataclass
 
 from engine.request import Request
-from sim.users import ACT0_PERSONAS, U7_PERSONA, U10_PERSONA, build_prompt
+from sim.users import (
+    ACT0_PERSONAS,
+    U3_BOMB_DOC_COUNT,
+    U7_PERSONA,
+    U10_PERSONA,
+    build_prompt,
+    build_u3_bomb_prompt,
+)
 
 ACT0_USER_ORDER = ["U1", "U2", "U3", "U4", "U5"]
 ACT1_HOG_COUNT = 8
@@ -9,6 +16,9 @@ ACT1_HOG_ARRIVAL_S = 6.0
 ACT1_HOG_STAGGER_S = 0.05
 ACT2_BURST_COUNT = 10
 ACT2_BURST_ARRIVAL_S = U7_PERSONA.arrival_s
+ACT3_BOMB_DOCS = U3_BOMB_DOC_COUNT
+ACT3_BOMB_ARRIVAL_S = 0.8
+ACT3_DECODE_MAX_TOKENS = {"U1": 64, "U2": 96, "U4": 64, "U5": 96}
 
 
 @dataclass(frozen=True)
@@ -75,3 +85,36 @@ def build_act2_workload(seed: int = 0, burst: int = ACT2_BURST_COUNT) -> Workloa
             )
         )
     return Workload(name="act2_batching", seed=seed, requests=tuple(requests))
+
+
+def build_act3_workload(
+    seed: int = 0,
+    bomb_docs: int = ACT3_BOMB_DOCS,
+    bomb_arrival_s: float = ACT3_BOMB_ARRIVAL_S,
+) -> Workload:
+    if bomb_docs < 1:
+        raise ValueError(f"bomb_docs must be >= 1, got {bomb_docs}")
+    if bomb_arrival_s < 0:
+        raise ValueError(f"bomb_arrival_s must be >= 0, got {bomb_arrival_s}")
+    decode_users = [("U1", 0.0), ("U2", 0.1), ("U4", 0.2), ("U5", 0.3)]
+    requests = []
+    for index, (user_id, arrival_s) in enumerate(decode_users):
+        requests.append(
+            Request(
+                request_id=make_request_id(index, user_id),
+                user_id=user_id,
+                prompt=build_prompt(user_id, seed),
+                max_tokens=ACT3_DECODE_MAX_TOKENS[user_id],
+                arrival_s=arrival_s,
+            )
+        )
+    requests.append(
+        Request(
+            request_id=make_request_id(len(requests), "U3"),
+            user_id="U3",
+            prompt=build_u3_bomb_prompt(seed=seed, doc_count=bomb_docs),
+            max_tokens=ACT0_PERSONAS["U3"].max_tokens,
+            arrival_s=float(bomb_arrival_s),
+        )
+    )
+    return Workload(name="act3_chunked", seed=seed, requests=tuple(requests))

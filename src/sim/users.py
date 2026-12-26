@@ -53,6 +53,7 @@ _OBSERVATIONS = [
     "faint discoloration in the coolant line",
 ]
 U3_DOC_COUNT = 48
+U3_BOMB_DOC_COUNT = 160
 
 _RAG_RULES = [
     "Always identify the single record that best matches the question before answering.",
@@ -198,10 +199,10 @@ def _build_u2_prompt(rng: random.Random) -> str:
     )
 
 
-def _build_u3_prompt(rng: random.Random) -> str:
+def _build_u3_prompt(rng: random.Random, doc_count: int = U3_DOC_COUNT) -> str:
     report = rng.randint(1, 20)
     docs = []
-    for i in range(U3_DOC_COUNT):
+    for i in range(doc_count):
         docs.append(
             f"[Doc {i + 1:03d}] Field report {report}.{i + 1}: "
             f"inspector {_SURNAMES[i % len(_SURNAMES)]} measured {10 + i} units of "
@@ -214,6 +215,13 @@ def _build_u3_prompt(rng: random.Random) -> str:
         + "\n\nQuestion: Which station reported the highest measurement, and what material "
         "was involved?\nAnswer:"
     )
+
+
+def build_u3_bomb_prompt(seed: int = 0, doc_count: int = U3_BOMB_DOC_COUNT) -> str:
+    if doc_count < 1:
+        raise ValueError(f"doc_count must be >= 1, got {doc_count}")
+    rng = random.Random(seed * 1000 + 3)
+    return _build_u3_prompt(rng, doc_count=doc_count)
 
 
 def _build_u4_prompt(rng: random.Random) -> str:

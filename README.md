@@ -95,7 +95,7 @@ Replace static request execution with a scheduler that admits and removes reques
 
 ### Act 03 — Chunked Prefill
 
-Break large prompt processing into smaller chunks to reduce interference with ongoing decode requests.
+Break large prompt processing into smaller chunks to reduce interference with ongoing decode requests. Against a 6,295-token U3 prompt bomb arriving mid-decode, 256-token chunked prefill cuts max prefill step time from **467.6 ms to 78.3 ms** and drops **ITL p99/max from 0.5539 s to 0.1289 / 0.1293 s** (4.3× smoother), trading a longer U3 TTFT (`0.486 s → 2.641 s`). Peak VRAM stays at **~1,920 MiB** — setting up Act 4. Write-up: [`docs/acts/act3_chunked.md`](docs/acts/act3_chunked.md).
 
 ### Act 04 — Paged KV Cache
 
@@ -215,6 +215,7 @@ cache-me-if-you-can/
 │   │   ├── naive_server.py      # Act 1 naive accept-all server + OOM probes
 │   │   ├── batch_cache.py       # Act 2 left-padded KV merge / drop helpers
 │   │   ├── batching_server.py   # Act 2 static vs continuous BatchingServer
+│   │   ├── chunked_server.py    # Act 3 full vs chunked ChunkedPrefillServer
 │   │   ├── kv.py                # KV bytes-per-token math
 │   │   ├── scheduler/           # later acts
 │   │   ├── kv_cache/            # later acts
@@ -231,6 +232,7 @@ cache-me-if-you-can/
 │   ├── act0_baseline.py
 │   ├── act1_oom.py
 │   ├── act2_batching.py
+│   ├── act3_chunked.py
 │   ├── serve_dashboard.py
 │   ├── export_dashboard.py
 │   └── ...
@@ -246,7 +248,8 @@ cache-me-if-you-can/
 │   └── acts/
 │       ├── act0_baseline.md
 │       ├── act1_oom.md
-│       └── act2_batching.md
+│       ├── act2_batching.md
+│       └── act3_chunked.md
 │
 ├── tests/
 │   ├── test_events.py
@@ -255,7 +258,8 @@ cache-me-if-you-can/
 │   ├── test_kv.py
 │   ├── test_naive_server.py
 │   ├── test_batch_cache.py
-│   └── test_batching_server.py
+│   ├── test_batching_server.py
+│   └── test_chunked_server.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)
 ├── app.py

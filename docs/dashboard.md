@@ -184,6 +184,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   supports `--dashboard` (the server stays open after the crash; Ctrl+C to stop).
 - `scripts/act2_batching.py` — Act 2 run script; runs `static`, `continuous`, or `both`,
   emits tick `slots`, and supports `--dashboard` for single-policy runs.
+- `scripts/act3_chunked.py` — Act 3 run script; runs `full`, `chunked`, or `both`,
+  emits `PREFILL_CHUNK` events, and supports `--dashboard` for single-mode runs.
 - `src/engine/events.py` — `EventLog` used by runner and scripts.
 - `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
   export tests.
@@ -226,7 +228,9 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   waterfall displays `used/slots` badges and dashed `idle slot` chips so static batching's
   477 idle slot-steps contrast directly with continuous batching's multi-request decode ticks
   (see [`docs/acts/act2_batching.md`](acts/act2_batching.md)).
-- **Act 3**: prefill chunk segments; decode ticks stay regular during U3's prefill.
+- **Act 3 (done)**: `PREFILL_CHUNK` segments on the timeline and header meta `chunk 256 tok` /
+  `full prefill` so the interleaved 256-token prefill chunks and steady green decode ticks
+  are directly visible (see [`docs/acts/act3_chunked.md`](acts/act3_chunked.md)).
 - **Act 4**: KV block grid (used/free/cached), block table in inspector, fragmentation view.
 - **Act 5**: preempted state, swap vs recompute spans, CPU RAM shelf.
 - **Act 6**: shared-prefix refcount badges, cache-hit telemetry, radix match in inspector.
