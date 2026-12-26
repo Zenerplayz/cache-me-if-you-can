@@ -91,7 +91,7 @@ Push the server beyond its memory budget. Investigate KV cache growth, VRAM allo
 
 ### Act 02 — Continuous Batching
 
-Replace static request execution with a scheduler that admits and removes requests during ongoing generation.
+Replace static request execution with a scheduler that admits and removes requests during ongoing generation. Against a 10-request U7 burst arriving behind U1–U5, continuous batching cuts wall time from **9.28 s to 5.15 s**, nearly doubles throughput (**43.44 → 80.07 tok/s**), drops decode steps from **220 to 97**, and eliminates all **477 idle slot-steps** (max queue wait **8.11 s → 0.52 s**). Peak VRAM rises from **1208.4 to 1935.7 MiB** due to left-padded batch KV — setting up Act 4. Write-up: [`docs/acts/act2_batching.md`](docs/acts/act2_batching.md).
 
 ### Act 03 — Chunked Prefill
 
@@ -134,7 +134,7 @@ The server is tested against different request patterns designed to expose diffe
 | U11 — Reconnector | Resumes or replays requests | Cache reuse and eviction |
 | U12 — Retry Storm | Repeatedly retries requests | Fairness and overload |
 
-Act 0 focuses on U1–U5; Act 1 introduces U10 — Memory Hog (a 27,994-token prompt held concurrently by eight users). Additional users are introduced as the serving engine evolves.
+Act 0 focuses on U1–U5; Act 1 introduces U10 — Memory Hog (a 27,994-token prompt held concurrently by eight users); Act 2 introduces U7 — Burst Crowd (ten short prompts arriving together at `t = 0.60 s`). Additional users are introduced as the serving engine evolves.
 
 ---
 
@@ -188,6 +188,12 @@ Engine runs emit `events.jsonl` and `telemetry.jsonl` into `runs/actN/`. The das
 # replay / export the Act 1 crash trace
 .\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act1
 .\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act1 --out runs\act1\dashboard.html
+
+# Act 2: run static vs continuous batching (both policies + comparison table)
+.\.venv\Scripts\python.exe scripts\act2_batching.py --seed 0
+.\.venv\Scripts\python.exe scripts\act2_batching.py --policy continuous --seed 0 --dashboard
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act2\static
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act2\continuous
 ```
 
 Deep links work in replay and exports: `dashboard.html#t=6.2` freezes at 6.2 s, and `dashboard.html#t=6.2&u=U4` also pins user U4 in the inspector. For the Act 1 crash, `#t=22.9&u=U10` lands just after the OOM with the failed request pinned.
@@ -207,6 +213,8 @@ cache-me-if-you-can/
 │   │   ├── events.py            # EventLog: events + telemetry, live subscribers
 │   │   ├── model_runner.py
 │   │   ├── naive_server.py      # Act 1 naive accept-all server + OOM probes
+│   │   ├── batch_cache.py       # Act 2 left-padded KV merge / drop helpers
+│   │   ├── batching_server.py   # Act 2 static vs continuous BatchingServer
 │   │   ├── kv.py                # KV bytes-per-token math
 │   │   ├── scheduler/           # later acts
 │   │   ├── kv_cache/            # later acts
@@ -222,6 +230,7 @@ cache-me-if-you-can/
 ├── scripts/
 │   ├── act0_baseline.py
 │   ├── act1_oom.py
+│   ├── act2_batching.py
 │   ├── serve_dashboard.py
 │   ├── export_dashboard.py
 │   └── ...
@@ -236,14 +245,17 @@ cache-me-if-you-can/
 │   ├── diagrams/
 │   └── acts/
 │       ├── act0_baseline.md
-│       └── act1_oom.md
+│       ├── act1_oom.md
+│       └── act2_batching.md
 │
 ├── tests/
 │   ├── test_events.py
 │   ├── test_dashboard.py
 │   ├── test_workload.py
 │   ├── test_kv.py
-│   └── test_naive_server.py
+│   ├── test_naive_server.py
+│   ├── test_batch_cache.py
+│   └── test_batching_server.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)
 ├── app.py

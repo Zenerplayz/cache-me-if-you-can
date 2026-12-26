@@ -85,9 +85,11 @@ Panels:
   start/end/duration) because a 0.1 s prefill is only ~4 px wide on a 25 s axis. Live mode
   polls every 60 ms so short PREFILL states are not skipped.
 - **Step waterfall**: newest ticks at the bottom; each row is one model forward pass and lists
-  `[user phase(tokens)]` entries plus total step ms. This is where continuous batching
-  (multiple decodes), chunked prefill (chunk + decodes in one tick) and preemption become
-  directly visible.
+  `[user phase(tokens)]` entries plus total step ms. When a tick includes `slots` (Act 2+),
+  a `used/slots` badge appears before the chips and dashed `idle slot` chips mark empty
+  batch capacity. This is where static batching's idle slots, continuous batching (multiple
+  decodes), chunked prefill (chunk + decodes in one tick) and preemption become directly
+  visible.
 - **Telemetry**: sparklines over ticks: step ms, batch size, queue depth, VRAM allocated vs
   reserved, output tokens/s; KV block counters (used/free/shared/cached) from Act 4. The
   VRAM chart draws a dashed budget line when `vram.limit` is present and a red marker at the
@@ -137,9 +139,11 @@ and JSONL files `runs/actN/events.jsonl` + `telemetry.jsonl`. `t` is seconds sin
  "vram": {"allocated": 3250585600, "reserved": 3565158400, "total": 6442450944}}
 ```
 
-`vram.limit` is present when an allocator cap is active (Act 1; bytes). Later acts add
-`kv: {used, total, shared, cached}` and `preemptions`. Active/queued counts, batch size,
-queue depth and throughput are derived client-side from events + ticks.
+`vram.limit` is present when an allocator cap is active (Act 1; bytes). `slots` is an optional
+integer (Act 2+) giving batch slot capacity for the tick so the waterfall can display
+`used/slots` and idle slots. Later acts add `kv: {used, total, shared, cached}` and
+`preemptions`. Active/queued counts, batch size, queue depth and throughput are derived
+client-side from events + ticks.
 
 ## Architecture (option A: no UI framework)
 
@@ -178,6 +182,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 - `scripts/export_dashboard.py` — self-contained HTML exporter.
 - `scripts/act1_oom.py` — Act 1 run script; emits `OOM` / `CUDA_PROBE` / `RECOVERY` and
   supports `--dashboard` (the server stays open after the crash; Ctrl+C to stop).
+- `scripts/act2_batching.py` — Act 2 run script; runs `static`, `continuous`, or `both`,
+  emits tick `slots`, and supports `--dashboard` for single-policy runs.
 - `src/engine/events.py` — `EventLog` used by runner and scripts.
 - `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
   export tests.
@@ -198,6 +204,14 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 .\.venv\Scripts\python.exe scripts\act1_oom.py --seed 0 --dashboard
 .\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act1
 .\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act1 --out runs\act1\dashboard.html
+
+# Act 2 — static vs continuous batching, replay, and export
+.\.venv\Scripts\python.exe scripts\act2_batching.py --seed 0
+.\.venv\Scripts\python.exe scripts\act2_batching.py --policy continuous --seed 0 --dashboard
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act2\static
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act2\continuous
+.\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act2\static --out runs\act2\static\dashboard.html
+.\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act2\continuous --out runs\act2\continuous\dashboard.html
 ```
 
 ## Rollout by act
@@ -208,7 +222,10 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   events, `FAILED` request state, `CRASHED` badge, crash HUD notes, auto-pin of the failed
   request. OOM is a Python allocator error, not a poisoned CUDA context (see
   [`docs/acts/act1_oom.md`](acts/act1_oom.md)).
-- **Act 2**: waterfall shows multi-request batches; timeline queue bars shrink.
+- **Act 2 (done)**: policy shown in the header meta line; optional `slots` field on ticks;
+  waterfall displays `used/slots` badges and dashed `idle slot` chips so static batching's
+  477 idle slot-steps contrast directly with continuous batching's multi-request decode ticks
+  (see [`docs/acts/act2_batching.md`](acts/act2_batching.md)).
 - **Act 3**: prefill chunk segments; decode ticks stay regular during U3's prefill.
 - **Act 4**: KV block grid (used/free/cached), block table in inspector, fragmentation view.
 - **Act 5**: preempted state, swap vs recompute spans, CPU RAM shelf.

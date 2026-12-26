@@ -625,6 +625,7 @@
     if (meta.dtype) parts.push(meta.dtype);
     if (meta.device) parts.push(String(meta.device).toUpperCase());
     if (meta.seed != null) parts.push(`seed ${meta.seed}`);
+    if (meta.policy) parts.push(`${meta.policy} batching`);
     if (meta.vram_fraction != null) parts.push(`VRAM cap ${(meta.vram_fraction * 100).toFixed(0)}%`);
     setText(el.actSub, parts.length ? parts.join(" · ") : "unknown run");
   }
@@ -1350,6 +1351,8 @@
       const step = tk.step != null ? tk.step : tk.seq;
       const ms = Number.isFinite(tk.step_ms) ? `${tk.step_ms.toFixed(1)} ms` : "—";
       const ran = Array.isArray(tk.ran) ? tk.ran : [];
+      const slots = Number.isFinite(tk.slots) && tk.slots > 0 ? Math.floor(tk.slots) : 0;
+      const idle = slots > ran.length ? slots - ran.length : 0;
       const chips = ran.map((entry) => {
         const phase = String(entry.phase || "?");
         const uid = entry.user_id || "?";
@@ -1357,10 +1360,16 @@
         return `<span class="wf-chip phase-${esc(phase)}" title="${esc(entry.request_id || "")} · ${esc(phase)} ${esc(tokens)} tok">` +
           `${esc(uid)} ${esc(phase)}(${esc(tokens)} tok)</span>`;
       }).join("");
+      const slotBadge = slots > 0
+        ? `<span class="wf-slots${idle > 0 ? " has-idle" : ""}" title="${ran.length} active of ${slots} batch slots${idle > 0 ? ` (${idle} idle)` : ""}">${ran.length}/${slots}</span>`
+        : "";
+      const idleChips = idle > 0
+        ? `<span class="wf-chip idle" title="${idle} idle slot${idle === 1 ? "" : "s"}">${"idle slot".concat(idle > 1 ? ` ×${idle}` : "")}</span>`
+        : "";
       html += `<div class="wf-row">` +
         `<span class="wf-step">#${esc(String(step))}</span>` +
         `<span class="wf-ms">${ms}</span>` +
-        `<span class="wf-ran">${chips || '<span class="wf-chip">idle</span>'}</span>` +
+        `<span class="wf-ran">${slotBadge}${chips || '<span class="wf-chip">idle</span>'}${idleChips}</span>` +
         `</div>`;
     }
     if (!html) html = `<div class="empty">No GPU ticks yet.</div>`;

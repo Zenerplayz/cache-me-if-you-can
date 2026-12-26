@@ -1,12 +1,15 @@
 import pytest
 
-from sim.users import ACT0_PERSONAS, U10_PERSONA, build_prompt
+from sim.users import ACT0_PERSONAS, U7_PERSONA, U10_PERSONA, build_prompt
 from sim.workload import (
     ACT1_HOG_ARRIVAL_S,
     ACT1_HOG_COUNT,
     ACT1_HOG_STAGGER_S,
+    ACT2_BURST_ARRIVAL_S,
+    ACT2_BURST_COUNT,
     build_act0_workload,
     build_act1_workload,
+    build_act2_workload,
 )
 
 
@@ -83,6 +86,45 @@ def test_act1_hogs_param_and_validation():
     ]
     with pytest.raises(ValueError):
         build_act1_workload(seed=0, hogs=0)
+
+
+def test_act2_extends_act0_with_u7_burst():
+    act0 = build_act0_workload(seed=5)
+    workload = build_act2_workload(seed=5)
+    assert workload.name == "act2_batching"
+    assert workload.seed == 5
+    assert workload.requests[:5] == act0.requests
+    burst = workload.requests[5:]
+    assert len(burst) == ACT2_BURST_COUNT
+    assert all(r.user_id == "U7" for r in burst)
+    assert [r.arrival_s for r in burst] == [ACT2_BURST_ARRIVAL_S] * ACT2_BURST_COUNT
+    assert all(r.max_tokens == U7_PERSONA.max_tokens for r in burst)
+    assert len({r.prompt for r in burst}) == ACT2_BURST_COUNT
+    ids = [r.request_id for r in workload.requests]
+    assert len(ids) == len(set(ids))
+    assert all(r.request_id.startswith("req-") for r in burst)
+    assert [r.request_id for r in burst] == [f"req-{i:03d}-U7" for i in range(5, 15)]
+
+
+def test_act2_u7_prompts_are_short_seeded_and_match_build_prompt():
+    a = build_act2_workload(seed=0)
+    b = build_act2_workload(seed=0)
+    assert a == b
+    burst = a.requests[5:]
+    for i, request in enumerate(burst):
+        assert request.prompt == build_prompt("U7", 0, index=i)
+        assert request.prompt.startswith("You are a concise coding assistant.")
+        assert len(request.prompt.split()) < 60
+    c = build_act2_workload(seed=1)
+    assert [r.prompt for r in burst] != [r.prompt for r in c.requests[5:]]
+
+
+def test_act2_burst_param_and_validation():
+    workload = build_act2_workload(seed=0, burst=3)
+    assert len(workload.requests) == 8
+    assert all(r.arrival_s == ACT2_BURST_ARRIVAL_S for r in workload.requests[5:])
+    with pytest.raises(ValueError):
+        build_act2_workload(seed=0, burst=0)
 
 
 def test_unknown_user_is_rejected():

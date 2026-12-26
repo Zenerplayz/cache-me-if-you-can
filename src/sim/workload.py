@@ -1,12 +1,14 @@
 from dataclasses import dataclass
 
 from engine.request import Request
-from sim.users import ACT0_PERSONAS, U10_PERSONA, build_prompt
+from sim.users import ACT0_PERSONAS, U7_PERSONA, U10_PERSONA, build_prompt
 
 ACT0_USER_ORDER = ["U1", "U2", "U3", "U4", "U5"]
 ACT1_HOG_COUNT = 8
 ACT1_HOG_ARRIVAL_S = 6.0
 ACT1_HOG_STAGGER_S = 0.05
+ACT2_BURST_COUNT = 10
+ACT2_BURST_ARRIVAL_S = U7_PERSONA.arrival_s
 
 
 @dataclass(frozen=True)
@@ -54,3 +56,22 @@ def build_act1_workload(seed: int = 0, hogs: int = ACT1_HOG_COUNT) -> Workload:
             )
         )
     return Workload(name="act1_oom", seed=seed, requests=tuple(requests))
+
+
+def build_act2_workload(seed: int = 0, burst: int = ACT2_BURST_COUNT) -> Workload:
+    if burst < 1:
+        raise ValueError(f"burst must be >= 1, got {burst}")
+    base = build_act0_workload(seed)
+    requests = list(base.requests)
+    for i in range(burst):
+        index = len(requests)
+        requests.append(
+            Request(
+                request_id=make_request_id(index, "U7"),
+                user_id="U7",
+                prompt=build_prompt("U7", seed, index=i),
+                max_tokens=U7_PERSONA.max_tokens,
+                arrival_s=ACT2_BURST_ARRIVAL_S,
+            )
+        )
+    return Workload(name="act2_batching", seed=seed, requests=tuple(requests))

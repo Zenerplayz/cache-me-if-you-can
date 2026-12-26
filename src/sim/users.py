@@ -102,6 +102,32 @@ _ROLEPLAY_LINES = [
 ]
 U5_TURN_COUNT = 56
 
+U7_PERSONA = Persona("U7", "Burst Crowd", max_tokens=16, arrival_s=0.6)
+_U7_TOPICS = [
+    ("stay focused while coding", "Keep one small task visible and silence notifications."),
+    ("name variables clearly", "Describe what the value means, not how it is stored."),
+    ("write a clear commit message", "Say what changed and why someone should care."),
+    ("review a small pull request", "Read the tests first, then the diff line by line."),
+    ("fix a flaky test", "Find the shared state or the timing assumption behind it."),
+    ("split a long function", "Give every step a name and keep nesting shallow."),
+    ("ask for help debugging", "Include the command, the error, and what you expected."),
+    ("read a stack trace", "Start at the last line that points at your own code."),
+    ("keep a changelog", "Record what changed for the people who use the project."),
+    ("write a useful README", "Show how to run the project in three commands."),
+]
+_U7_CHECKS = [
+    "And what should I check first when debugging?",
+    "And what should I do if the fix makes the diff bigger?",
+    "And how do I know the change is actually working?",
+    "And what is the smallest example I can write down?",
+    "And how should I explain this to a teammate?",
+    "And what should I write in the pull request?",
+    "And what should I do if the reviewer disagrees?",
+    "And how do I keep the change easy to undo?",
+    "And what should I test before merging it?",
+    "And how can I stop the same bug coming back?",
+]
+
 U10_PERSONA = Persona("U10", "Memory Hog", max_tokens=16, arrival_s=6.0)
 U10_TURN_COUNT = 351
 _U10_QUESTS = [
@@ -142,6 +168,19 @@ def _build_u1_prompt(rng: random.Random) -> str:
         f"User: Quick question - how can I {topic}?\n"
         f"Assistant: {tip}\n"
         "User: And what should I check first when debugging?\n"
+        "Assistant:"
+    )
+
+
+def _build_u7_prompt(seed: int, index: int) -> str:
+    shift = random.Random(seed).randrange(len(_U7_TOPICS))
+    topic, tip = _U7_TOPICS[(shift + index) % len(_U7_TOPICS)]
+    check = _U7_CHECKS[(shift * 3 + index * 7) % len(_U7_CHECKS)]
+    return (
+        "You are a concise coding assistant.\n\n"
+        f"User: Quick question - how can I {topic}?\n"
+        f"Assistant: {tip}\n"
+        f"User: {check}\n"
         "Assistant:"
     )
 
@@ -200,9 +239,11 @@ def _build_u5_prompt(rng: random.Random) -> str:
     )
 
 
-def build_prompt(user_id: str, seed: int = 0) -> str:
-    if user_id not in ACT0_PERSONAS and user_id != "U10":
+def build_prompt(user_id: str, seed: int = 0, index: int = 0) -> str:
+    if user_id not in ACT0_PERSONAS and user_id not in ("U7", "U10"):
         raise KeyError(f"Unknown user: {user_id}")
+    if user_id == "U7":
+        return _build_u7_prompt(seed, index)
     rng = random.Random(seed * 1000 + int(user_id[1:]))
     builders = {
         "U1": _build_u1_prompt,
