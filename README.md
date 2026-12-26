@@ -1,2 +1,247 @@
-# cache-me-if-you-can
-A mini LLM serving engine built from scratch, exploring inference bottlenecks through hands-on experiments in continuous batching, PagedAttention, KV caching, and scheduling.
+# Cache Me If You Can
+
+**A Mini LLM Serving Lab**
+
+> Break a naive LLM server. Understand why it breaks. Build the systems that fix it.
+
+Cache Me If You Can is an experimental LLM inference server built around Qwen2.5-0.5B and a 6 GB RTX 4050 Laptop GPU. It starts with a naive `model.generate()`-style implementation and gradually evolves into a small serving engine through controlled experiments.
+
+Instead of implementing every optimization upfront, each experiment introduces a realistic workload, exposes a measurable bottleneck, and motivates exactly one engineering improvement.
+
+The goal isn't to outperform production inference engines. It's to understand the systems engineering behind them.
+
+---
+
+## The Philosophy
+
+**Learn through failure, not implementation recipes.**
+
+Modern LLM serving engines like vLLM, SGLang, and TensorRT-LLM solve problems that aren't immediately visible when running a model with a simple generation loop.
+
+What happens when ten users send requests simultaneously?
+
+What happens when one user submits a massive prompt while others are generating tokens?
+
+What happens when GPU memory is exhausted, or when multiple users share identical conversation prefixes?
+
+This project explores these questions through reproducible workloads and measurable experiments.
+
+Every optimization must earn its place.
+
+### Engineering Principles
+
+1. **One fix per act.** Introduce a technique only after reproducing the problem it addresses.
+2. **Preserve previous implementations.** Keep earlier versions available for side-by-side comparisons.
+3. **Measure before optimizing.** Every change must be supported by metrics, traces, logs, or memory measurements.
+4. **Reproduce failures.** Use deterministic workloads and seeds wherever possible.
+5. **Verify correctness.** Performance improvements must not silently compromise generation or KV cache correctness.
+
+---
+
+## The Environment
+
+| Component | Configuration |
+|---|---|
+| Model | Qwen/Qwen2.5-0.5B |
+| Model precision | BF16 |
+| GPU | NVIDIA RTX 4050 Laptop GPU |
+| VRAM | 6 GB |
+| Framework | PyTorch |
+| Primary language | Python |
+| Experiment environment | Jupyter Notebooks |
+
+The relatively small model keeps experimentation accessible while allowing memory pressure to be introduced through longer prompts, conversation histories, concurrent requests, and controlled KV cache budgets.
+
+---
+
+## The Experiments
+
+The project is organized into acts. Each act introduces a failure scenario, investigates its root cause, and implements a targeted solution.
+
+| Act | Experiment | Engineering Concept |
+|---|---|---|
+| 00 | Innocent Baseline | Naive autoregressive generation |
+| 01 | The OOM Crash | GPU memory allocation and KV growth |
+| 02 | Continuous Batching | Dynamic request scheduling |
+| 03 | Chunked Prefill | Prefill and decode interference |
+| 04 | Paged KV Cache | Block-based memory management |
+| 05 | Preemption and Offloading | KV swapping and recomputation |
+| 06 | Prefix / Radix Cache | Shared prefix KV reuse |
+| 07 | Admission Control | Queueing, fairness, and overload handling |
+
+### Act 00 — Innocent Baseline
+Establish a naive generation server and measure its behavior under concurrent simulated workloads.
+
+### Act 01 — The OOM Crash
+Push the server beyond its memory budget. Investigate KV cache growth, VRAM allocation, and the consequences of CUDA out-of-memory errors.
+
+### Act 02 — Continuous Batching
+Replace static request execution with a scheduler that admits and removes requests during ongoing generation.
+
+### Act 03 — Chunked Prefill
+Break large prompt processing into smaller chunks to reduce interference with ongoing decode requests.
+
+### Act 04 — Paged KV Cache
+Replace contiguous per-request KV reservations with fixed-size blocks and per-request block tables.
+
+### Act 05 — Preemption and Offloading
+Explore what happens when the KV pool fills up. Compare CPU offloading against discarding and recomputing KV state.
+
+### Act 06 — Prefix / Radix Cache
+Reuse matching KV prefixes across requests to reduce redundant computation and memory consumption.
+
+### Act 07 — Admission Control and Fairness
+Introduce bounded queues, admission policies, cancellation handling, and fair scheduling under overload.
+
+---
+
+## The Simulated Users
+
+The server is tested against different request patterns designed to expose different weaknesses.
+
+| User | Behavior | Stress Scenario |
+|---|---|---|
+| U1 — Quick Chatter | Frequent short messages | Scheduling overhead |
+| U2 — Novelist | Long conversations | KV cache growth |
+| U3 — Prompt Bomber | Extremely large prompts | Prefill interference |
+| U4 — RAG Reader | Repeated shared context | Prefix duplication |
+| U5 — Roleplayer | Never-ending conversation | Memory exhaustion |
+| U6 — Slow Reader | Consumes output slowly | Backpressure |
+| U7 — Burst Crowd | Simultaneous requests | Queueing and admission |
+| U8 — Prefix Twin | Shares prompts with others | Prefix reuse |
+| U9 — Rage Quitter | Cancels generation | Resource cleanup |
+| U10 — Memory Hog | Large prompt and output | Worst-case allocation |
+| U11 — Reconnector | Resumes or replays requests | Cache reuse and eviction |
+| U12 — Retry Storm | Repeatedly retries requests | Fairness and overload |
+
+The initial experiments focus on U1–U5. Additional users are introduced as the serving engine evolves.
+
+---
+
+## Metrics and Observability
+
+Every experiment should produce evidence.
+
+The primary metrics include:
+
+| Metric | Description |
+|---|---|
+| TTFT | Time To First Token |
+| TPOT | Time Per Output Token |
+| Inter-token Latency | Time between consecutive generated tokens |
+| Throughput | Aggregate generated tokens per second |
+| Peak VRAM | Maximum GPU memory consumption |
+| KV Utilization | Fraction of available KV memory in use |
+| Queue Wait Time | Time spent waiting before execution |
+| p50 / p95 Latency | Request latency distribution |
+
+Experiments should include:
+
+- Before-and-after metric comparisons.
+- Request scheduling timelines.
+- GPU memory snapshots.
+- KV block allocation visualizations.
+- Failure logs and execution traces.
+- Correctness tests.
+
+The objective is to understand not just whether an optimization works, but why it works.
+
+---
+
+## Project Structure
+
+```text
+cache-me-if-you-can/
+│
+├── src/
+│   └── engine/
+│       ├── scheduler/
+│       ├── kv_cache/
+│       ├── model_runner/
+│       └── prefix_cache/
+│
+├── scripts/
+│   ├── act0_baseline.py
+│   ├── act1_oom.py
+│   ├── act2_continuous_batching.py
+│   └── ...
+│
+├── notebooks/
+│   ├── act0_baseline.ipynb
+│   ├── act1_oom.ipynb
+│   └── ...
+│
+├── docs/
+│   └── acts/
+│
+├── tests/
+│
+├── app.py
+├── PROJECT.md
+├── README.md
+└── LICENSE
+```
+
+The structure will evolve as new components are introduced.
+
+---
+
+## Success Criteria
+
+The project is considered successful when:
+
+- Every major bottleneck can be reproduced.
+- Every optimization has a measurable before-and-after result.
+- The serving engine can handle the original five-user workload within the available GPU memory budget after the relevant memory and scheduling improvements.
+- Memory exhaustion produces controlled behavior instead of uncontrolled crashes.
+- KV cache operations preserve correctness.
+- Each experiment explains the engineering motivation behind its implementation.
+
+---
+
+## Scope and Non-Goals
+
+This is an educational systems engineering project, not a production inference framework.
+
+**In scope:**
+- Single-GPU inference.
+- Request scheduling.
+- KV cache management.
+- Memory optimization.
+- Prefix caching.
+- Performance profiling.
+- Reproducible experiments.
+
+**Out of scope:**
+- Production-level throughput benchmarks.
+- Multi-GPU distributed inference.
+- Model training and fine-tuning.
+- Supporting multiple model architectures.
+- Reimplementing an entire production inference framework.
+
+---
+
+## References and Inspiration
+
+The project explores concepts found in modern inference systems:
+
+- [vLLM](https://github.com/vllm-project/vllm) — PagedAttention and continuous batching.
+- [SGLang](https://github.com/sgl-project/sglang) — RadixAttention and structured LLM serving.
+- [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) — Optimized LLM inference.
+- [FlashAttention](https://github.com/Dao-AILab/flash-attention) — IO-aware attention algorithms.
+
+These projects serve as architectural references, not performance targets.
+
+---
+
+## License
+
+This project is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
+
+Model weights and third-party dependencies retain their respective licenses.
+
+---
+
+**Break it. Measure it. Understand it. Fix it.**
+
+*Cache Me If You Can.*
