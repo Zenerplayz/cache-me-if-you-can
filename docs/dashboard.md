@@ -1,0 +1,187 @@
+# Serving Inspector — Dashboard Design
+
+The dashboard shows the exact serving state of every simulated user at any instant. It is
+interpretability-first: no mascots or metaphors, every number is literal, and every visual
+element maps 1:1 to an engine event. Fun comes from live motion (running token streams,
+moving timeline), not from hiding data behind a theme.
+
+## Design rules
+
+1. Each user is always in exactly one canonical state, shown as **text badge + icon + color +
+   pattern** (never color alone).
+2. Identity (user color and name) is separate from state styling.
+3. Exact numbers sit next to every visual: `18/24 tok`, `wait 1.20 s`, `4/8 blocks`.
+4. One event log drives every panel (HUD, cards, timeline, waterfall, event stream), so views
+   cannot disagree.
+5. Motion only means "running": bouncing dots while decoding, sweeping bar while prefilling.
+   Everything is readable as a still screenshot. `prefers-reduced-motion` disables animation.
+6. The scheduler's decision per GPU tick is visible in the **step waterfall**, not inferred.
+
+## Canonical request states
+
+| State | Badge | Icon | Visual | Key fields |
+|---|---|---|---|---|
+| `QUEUED` | gray | hourglass | hatched timeline span, wait timer | queue position, wait s, prompt size |
+| `PREFILL` | yellow | gear/arrow | moving prefill bar | prompt tokens, KV blocks owned |
+| `DECODE` | green | play dots | bouncing 3 dots, growing token strip | output n/max, TTFT, TPOT, live text |
+| `PREEMPTED_SWAPPED` | purple | pause | dashed border, "KV on CPU: n blocks" | victim reason, retained blocks |
+| `PREEMPTED_RECOMPUTE` | amber | pause | dashed border, "KV discarded" | recompute cost estimate |
+| `FINISHED` | teal | check | dimmed card, finish summary | finish reason, tokens, TTFT, TPOT, latency |
+| `CANCELLED` | red | x | puff/fade, "freed n blocks at t" | cancel time |
+| `REJECTED` | dark red | ban | stays in recent exits | rejection reason |
+
+Transitions are produced by events: `ARRIVE -> QUEUED`, `ADMIT -> PREFILL`,
+`FIRST_TOKEN -> DECODE`, `FINISH -> FINISHED`, `CANCEL -> CANCELLED`, `REJECT -> REJECTED`,
+`PREEMPT -> PREEMPTED_*`, `RESUME/SWAP_IN -> DECODE`.
+
+## Screen layout
+
+```text
+┌────────────────────────────────────────────────────────────────────────────────────┐
+│ SERVING INSPECTOR · Act N · LIVE/REPLAY     [pause] [step] [speed] [scrub ───────] │
+│ Active 3 │ Queued 4 │ Preempted 1 │ Done 2/10 │ KV pool 41/64 64% │ 184 tok/s      │
+│ VRAM alloc 3.10 / reserved 3.40 / total 6.00 GiB  ▓▓▓▓▓▓░░░░ 51%                   │
+├──────────────────────────────────────────────┬─────────────────────────────────────┤
+│ USERS — one live card per arrived user       │ INSPECTOR — pinned user             │
+│ state badge, token progress, TTFT/TPOT,      │ request ids, exact metrics, KV      │
+│ queue position, live text, KV blocks         │ blocks, prompt/output, token gaps,  │
+│                                              │ per-user event history              │
+├──────────────────────────────────────────────┤                                     │
+│ REQUEST TIMELINE (per-user lanes, now line)  │                                     │
+│ ░ queued  ▓ prefill  Δ decode ticks  ├ finish │                                     │
+├──────────────────────────────────────────────┼─────────────────────────────────────┤
+│ STEP WATERFALL — what ran in each GPU tick   │ TELEMETRY — live sparklines         │
+│ #418 46.1 ms  U1 prefill(46 tok)             │ step_ms, batch, queue depth,        │
+│ #419 44.3 ms  U1 decode(1 tok)               │ VRAM alloc/reserved, tokens/s       │
+├──────────────────────────────────────────────┴─────────────────────────────────────┤
+│ EVENT STREAM — tail, filter by type/user, click a row to pin that user            │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Panels:
+
+- **HUD**: active/queued/preempted/done counts, KV pool blocks + %, VRAM allocated/reserved/
+  total, throughput, clock, act badge, mode, playback controls (replay only).
+- **Users**: cards stay in canonical user order; click pins the inspector. Cards persist
+  through FINISHED/CANCELLED so before/after comparisons are easy.
+- **Inspector**: exact metrics, prompt preview, live output text, per-token gap sparkline,
+  KV block count, peak VRAM from FINISH, per-user event log.
+- **Request timeline**: SVG lanes per user: queued hatch from arrival to admit, prefill block
+  from admit to first token (split per chunk from Act 3), decode as one tick per token at its
+  real timestamp, preempt spans (Act 5), finish marker, live now-line. Prefill blocks are
+  drawn with a 5 px minimum width (tooltip keeps exact start/end/duration) because a 0.1 s
+  prefill is only ~4 px wide on a 25 s axis. Live mode polls every 60 ms so short PREFILL
+  states are not skipped.
+- **Step waterfall**: newest ticks at the bottom; each row is one model forward pass and lists
+  `[user phase(tokens)]` entries plus total step ms. This is where continuous batching
+  (multiple decodes), chunked prefill (chunk + decodes in one tick) and preemption become
+  directly visible.
+- **Telemetry**: sparklines over ticks: step ms, batch size, queue depth, VRAM allocated vs
+  reserved, output tokens/s; KV block counters (used/free/shared/cached) from Act 4.
+- **Event stream**: chronological tail with literal types, filters, follow-tail toggle,
+  click-to-pin.
+
+## Engine event schema
+
+`src/engine/events.py` exposes `EventLog`: in-memory ring buffers, subscribers for live mode,
+and JSONL files `runs/actN/events.jsonl` + `telemetry.jsonl`. `t` is seconds since run start;
+`seq` is monotonic per stream.
+
+```json
+{"seq": 42, "t": 12.340, "step": 418, "type": "PREFILL_CHUNK",
+ "request_id": "req-002-U3", "user_id": "U3",
+ "data": {"chunk": 2, "chunks_total": 8, "chunk_tokens": 256, "blocks": 24}}
+```
+
+| Event | Emitted when | Data (Act 0 subset unless noted) |
+|---|---|---|
+| `ARRIVE` | request enters the workload (may be future-timed) | `arrival_s, prompt_preview, prompt_chars, max_tokens` |
+| `ADMIT` | server starts handling the request | `max_tokens` |
+| `PREFILL` | prompt tokenized, prefill begins | `prompt_tokens` |
+| `PREFILL_CHUNK` | Act 3+ chunked prefill | `chunk, chunks_total, chunk_tokens, blocks` |
+| `FIRST_TOKEN` | first token emitted (prefill done) | `index=1, piece` |
+| `DECODE` | each later token | `index, piece` |
+| `PREEMPT` | Act 5 victim selected | `mode=swapped|recompute, blocks, reason` |
+| `SWAP_OUT` / `SWAP_IN` | Act 5 CPU swap | `blocks` |
+| `RECOMPUTE` / `RESUME` | Act 5 resume | - |
+| `CANCEL` | client disconnects | `freed_blocks` |
+| `REJECT` | Act 7 admission refuses | `reason, queue_depth` |
+| `KV_ALLOC` / `KV_FREE` | Act 4 block manager | `blocks, used, total` |
+| `PREFIX_HIT` / `PREFIX_EVICT` | Act 6 radix cache | `matched_blocks, refcount, evicted` |
+| `FINISH` | request ends | `finish_reason, prompt_tokens, output_tokens, ttft_s, tpot_s, latency_s, peak_allocated_mb, peak_reserved_mb, text` |
+
+### Telemetry record (one per GPU tick)
+
+```json
+{"seq": 4200, "t": 12.39, "step": 419,
+ "ran": [{"request_id": "req-000-U1", "user_id": "U1", "phase": "decode", "tokens": 1},
+         {"request_id": "req-002-U3", "user_id": "U3", "phase": "prefill", "tokens": 256}],
+ "step_ms": 47.2,
+ "vram": {"allocated": 3250585600, "reserved": 3565158400, "total": 6442450944}}
+```
+
+Later acts add `kv: {used, total, shared, cached}` and `preemptions`. Active/queued counts,
+batch size, queue depth and throughput are derived client-side from events + ticks.
+
+## Architecture (option A: no UI framework)
+
+```text
+Engine process                    Browser (vanilla HTML/CSS/JS, offline-capable)
+┌──────────────┐   JSONL files    ┌────────────────────────────────────────────┐
+│ EventLog ────┼─► runs/actN/ ────►│ reducer: events+ticks@clock -> view state  │
+│  ring buffer │                  │ render: HUD, cards, SVG timeline, waterfall│
+└──────┬───────┘                  │         sparklines, inspector, event stream│
+       │ snapshot(after seq)      └──────────────▲─────────────────────────────┘
+       ▼                                         │ poll /api/live or load /api/run
+src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
+  ▲ scripts/serve_dashboard.py (replay CLI)  ▲ Act scripts --dashboard (live)
+```
+
+- **Live**: engine run starts the server in a daemon thread; browser polls `/api/live` every
+  150 ms for new events/ticks and uses server elapsed time as the playback clock. When the
+  engine closes the log, the final poll carries `closed: true` and the dashboard freezes on
+  the complete trace. The timeline axis expands as the run grows.
+- **Replay**: server serves saved `runs/actN/` files via `/api/run`; browser clock is
+  controllable (play/pause/step/speed/scrub). Same reducer and renderer. The axis snaps to
+  nice round step sizes, and the URL hash supports deep links, e.g.
+  `#t=6.2` (frozen at 6.2 s) or `#t=6.2&u=U4` (frozen with U4 pinned in the inspector).
+- **Offline export**: `scripts/export_dashboard.py` inlines CSS, JS, and the run payload into
+  one self-contained HTML file usable in docs and screenshots; it supports the same hash deep
+  links.
+
+## Files
+
+- `dashboard/index.html`, `dashboard/styles.css`, `dashboard/app.js` — front-end (no deps,
+  no build step; SVG charts hand-drawn in JS).
+- `src/dashboard/server.py` — HTTP server, `/api/live`, `/api/run`, payload builder.
+- `scripts/serve_dashboard.py` — replay server CLI.
+- `scripts/export_dashboard.py` — self-contained HTML exporter.
+- `src/engine/events.py` — `EventLog` used by runner and scripts.
+- `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
+  export tests.
+
+## Commands
+
+```powershell
+# replay an existing run (opens browser)
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act0
+
+# run Act 0 with the live dashboard (Ctrl+C to stop after completion)
+.\.venv\Scripts\python.exe scripts\act0_baseline.py --dashboard
+
+# offline single-file export
+.\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act0 --out runs\act0\dashboard.html
+```
+
+## Rollout by act
+
+- **v0 (now)**: Act 0 events + telemetry, live/replay dashboard, users, timeline, waterfall,
+  telemetry, event stream, inspector. KV pool shown as "n/a until Act 4".
+- **Act 1**: VRAM timeline + sticky-error/OOM events.
+- **Act 2**: waterfall shows multi-request batches; timeline queue bars shrink.
+- **Act 3**: prefill chunk segments; decode ticks stay regular during U3's prefill.
+- **Act 4**: KV block grid (used/free/cached), block table in inspector, fragmentation view.
+- **Act 5**: preempted state, swap vs recompute spans, CPU RAM shelf.
+- **Act 6**: shared-prefix refcount badges, cache-hit telemetry, radix match in inspector.
+- **Act 7**: admission/reject reasons, bounded queue, fairness stats, side-by-side replay and
+  exported evidence dashboards per act.

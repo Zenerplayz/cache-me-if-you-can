@@ -1,0 +1,14 @@
+# Cache Me If You Can — Act 0 dependencies
+# torch must be the CUDA build from pytorch.org (installed via --torch-backend=auto),
+# because the plain Windows PyPI wheel is CPU-only.
+
+# Runtime
+torch>=2.6
+transformers>=5.0
+numpy>=1.26
+pandas>=2.2
+matplotlib>=3.9
+
+# Dev / notebooks
+pytest>=8.0
+ipykernel>=6.29

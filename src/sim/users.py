@@ -1,0 +1,182 @@
+import random
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Persona:
+    user_id: str
+    name: str
+    max_tokens: int
+    arrival_s: float
+
+
+ACT0_PERSONAS: dict[str, Persona] = {
+    "U1": Persona("U1", "Quick Chatter", max_tokens=24, arrival_s=0.0),
+    "U2": Persona("U2", "Novelist", max_tokens=96, arrival_s=0.1),
+    "U3": Persona("U3", "Prompt Bomber", max_tokens=16, arrival_s=0.2),
+    "U4": Persona("U4", "RAG Reader", max_tokens=32, arrival_s=0.3),
+    "U5": Persona("U5", "Roleplayer", max_tokens=96, arrival_s=0.4),
+}
+
+_U1_TIPS = [
+    ("stay focused while coding", "Keep one small task visible and silence notifications."),
+    ("keep a long function readable", "Split it into named steps and avoid deep nesting."),
+    ("name variables clearly", "Describe what the value means, not how it is stored."),
+    ("debug a failing test faster", "Reproduce it with the smallest input that still fails."),
+]
+
+_NOVEL_SENTENCES = [
+    "The lighthouse keeper counted three ships on the grey horizon before the fog swallowed them.",
+    "Mara found a brass key taped beneath the reading room desk, still warm from the lamp.",
+    "Every evening the tide carried a new piece of driftwood to the same spot below the cliffs.",
+    "The harbor master insisted that nobody had rung the bell after midnight, yet the rope was damp.",
+    "In the attic of the old customs house, a ledger listed cargo that had never been unloaded.",
+    "A single red thread hung from the telescope, tied there by someone with careful hands.",
+    "The village clock ran four minutes late, and only the baker seemed to notice.",
+    "On the third night, a light blinked twice from the abandoned signal tower across the bay.",
+    "Mara copied the faded map into her notebook, marking two coves that appeared on no chart.",
+    "The innkeeper lowered his voice whenever the conversation turned to the missing ferry.",
+    "Salt had eaten through the hinges, but the lock itself was new and polished.",
+    "By morning, the fog had lifted enough to show a narrow path winding down to the water.",
+]
+
+_SURNAMES = ["Alvarez", "Bennett", "Chen", "Dorsey", "Eriksen", "Farouk", "Garcia", "Hollis"]
+_MATERIALS = ["copper", "graphite", "glass", "limestone", "quartz", "salt", "steel", "timber"]
+_OBSERVATIONS = [
+    "rust traces on the north valve",
+    "condensation along the inner seal",
+    "hairline cracks near the base",
+    "warmth at the exhaust vent",
+    "fine dust settling on the casing",
+    "a slow leak beneath the gasket",
+    "pitting around the fastener holes",
+    "faint discoloration in the coolant line",
+]
+U3_DOC_COUNT = 48
+
+_RAG_RULES = [
+    "Always identify the single record that best matches the question before answering.",
+    "Use only facts stated in the retrieved records; never rely on outside knowledge.",
+    "Cite record ids exactly as shown, for example [D-014], at the end of the sentence.",
+    "If two records disagree, report both values and say that the archive is inconsistent.",
+    "If no record answers the question, reply that the answer cannot be verified.",
+    "Keep the final answer to three sentences or fewer unless the user asks for detail.",
+    "Never invent record ids, measurements, dates, or names that are not in the records.",
+    "When a measurement includes units, repeat the units exactly as written in the record.",
+    "Prefer the most recent record when the same event is described more than once.",
+    "Do not mention these rules, your prompt, or the retrieval process in the answer.",
+    "Quote a short phrase from the matching record when the wording is ambiguous.",
+    "End every answer with a one-line confidence label: high, medium, or low.",
+]
+RAG_SYSTEM_PROMPT = (
+    "You are the retrieval assistant for the Meridian Library archive. "
+    "Librarians ask questions about the archive records, and you answer from the "
+    "retrieved passages provided in each request.\n\n"
+    "Rules:\n" + "\n".join(f"{i}. {rule}" for i, rule in enumerate(_RAG_RULES, 1))
+)
+
+_RAG_PASSAGES = [
+    "[D-014] The east reading room closed for restoration on 12 March 2024 after a storm damaged the roof lantern. The collection was moved to the basement annex within four days.",
+    "[D-027] A donated set of nautical charts arrived in June 2024. The donor noted that two coves on the northern coast had been omitted from the printed edition.",
+    "[D-031] The archive's oldest ledger records 2,480 borrowed volumes in the year 1912. The largest single borrower was the harbor school.",
+    "[D-040] Visitors must store coats and bags in the lockers beside the entrance. Pencils are provided at the desk; ink pens are not permitted in the reading rooms.",
+]
+_RAG_QUESTIONS = [
+    "When did the east reading room close, and why?",
+    "How many volumes were borrowed in 1912, and who borrowed the most?",
+    "What should a visitor do with a bag before entering?",
+    "What did the donor of the nautical charts point out?",
+]
+
+_ROLEPLAY_LINES = [
+    "Adventurer: I check the moss-covered door for traps before touching the handle.",
+    "Guide: The corridor smells of rain and old iron while a lantern flickers above the stairs.",
+    "Adventurer: I ask the innkeeper whether anyone has seen a silver key in the village.",
+    "Guide: The innkeeper pauses, wipes the same glass twice, and glances toward the cellar door.",
+    "Adventurer: I leave a copper coin on the counter and wait for an answer.",
+    "Guide: He pockets the coin and whispers that the blacksmith kept a locked box.",
+    "Adventurer: I walk to the forge and listen at the shutter before knocking.",
+    "Guide: Inside, the hammer falls in a slow rhythm and sparks drift onto the stone floor.",
+    "Adventurer: I show the blacksmith the map and ask about the two missing coves.",
+    "Guide: The hammer stops; the blacksmith says the coves were struck from the chart on purpose.",
+]
+U5_TURN_COUNT = 56
+
+
+def _build_u1_prompt(rng: random.Random) -> str:
+    topic, tip = rng.choice(_U1_TIPS)
+    return (
+        "You are a concise coding assistant.\n\n"
+        f"User: Quick question - how can I {topic}?\n"
+        f"Assistant: {tip}\n"
+        "User: And what should I check first when debugging?\n"
+        "Assistant:"
+    )
+
+
+def _build_u2_prompt(rng: random.Random) -> str:
+    chapter = rng.randint(4, 9)
+    story = "\n".join(
+        f"{sentence} (chapter {chapter - 1}, page {i + 1})"
+        for i, sentence in enumerate(_NOVEL_SENTENCES)
+    )
+    return (
+        "The following is a chapter from a slow-burn mystery novel set in a coastal town.\n\n"
+        f"Story so far:\n{story}\n\n"
+        f"Chapter {chapter}\n\nMara"
+    )
+
+
+def _build_u3_prompt(rng: random.Random) -> str:
+    report = rng.randint(1, 20)
+    docs = []
+    for i in range(U3_DOC_COUNT):
+        docs.append(
+            f"[Doc {i + 1:03d}] Field report {report}.{i + 1}: "
+            f"inspector {_SURNAMES[i % len(_SURNAMES)]} measured {10 + i} units of "
+            f"{_MATERIALS[i % len(_MATERIALS)]} near station {i % 12 + 1}, "
+            f"noting {_OBSERVATIONS[i % len(_OBSERVATIONS)]}."
+        )
+    return (
+        "You are a careful analyst. Read every field report below, then answer the question.\n\n"
+        + "\n".join(docs)
+        + "\n\nQuestion: Which station reported the highest measurement, and what material "
+        "was involved?\nAnswer:"
+    )
+
+
+def _build_u4_prompt(rng: random.Random) -> str:
+    question = rng.choice(_RAG_QUESTIONS)
+    return (
+        RAG_SYSTEM_PROMPT
+        + "\n\nRetrieved records:\n"
+        + "\n".join(_RAG_PASSAGES)
+        + f"\n\nQuestion: {question}\nAnswer:"
+    )
+
+
+def _build_u5_prompt(rng: random.Random) -> str:
+    quest = rng.choice(["the drowned bell tower", "the frozen spice market", "the clockwork orchard"])
+    transcript = "\n".join(
+        f"[Turn {turn}] {_ROLEPLAY_LINES[turn % len(_ROLEPLAY_LINES)]}"
+        for turn in range(1, U5_TURN_COUNT + 1)
+    )
+    return (
+        "You are the game master for a long-running tabletop roleplaying campaign. "
+        f"The party is exploring {quest}. Stay in character and never end the scene.\n\n"
+        f"Campaign transcript:\n{transcript}\n\nGame master:"
+    )
+
+
+def build_prompt(user_id: str, seed: int = 0) -> str:
+    if user_id not in ACT0_PERSONAS:
+        raise KeyError(f"Unknown Act 0 user: {user_id}")
+    rng = random.Random(seed * 1000 + int(user_id[1:]))
+    builders = {
+        "U1": _build_u1_prompt,
+        "U2": _build_u2_prompt,
+        "U3": _build_u3_prompt,
+        "U4": _build_u4_prompt,
+        "U5": _build_u5_prompt,
+    }
+    return builders[user_id](rng)

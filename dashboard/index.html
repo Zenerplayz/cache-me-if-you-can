@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serving Inspector — Cache Me If You Can</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">◫</div>
+      <div>
+        <h1 id="act-title">Serving Inspector</h1>
+        <p class="sub" id="act-sub">loading run…</p>
+      </div>
+    </div>
+    <div class="mode-wrap">
+      <span class="mode-badge" id="mode-badge">…</span>
+      <span class="clock" id="clock-label">0.00 s</span>
+    </div>
+    <div class="controls" id="controls">
+      <button id="btn-play" class="btn" type="button" title="Play / pause (Space)">⏸ Pause</button>
+      <button id="btn-step" class="btn" type="button" title="Jump to next event (→)">⏭ Step</button>
+      <select id="speed-select" class="btn" title="Playback speed" aria-label="Playback speed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+        <option value="8">8×</option>
+      </select>
+      <input id="scrub" class="scrub" type="range" min="0" max="1" step="0.01" value="0" aria-label="Timeline position">
+    </div>
+  </header>
+
+  <section class="hud" aria-label="System summary">
+    <div class="hud-cell">
+      <span class="hud-label">Active</span>
+      <strong class="hud-value" id="hud-active">0</strong>
+      <span class="hud-note" id="hud-active-note">prefill + decode</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-label">Queued</span>
+      <strong class="hud-value" id="hud-queued">0</strong>
+      <span class="hud-note" id="hud-queued-note">waiting to start</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-label">Preempted</span>
+      <strong class="hud-value" id="hud-preempted">0</strong>
+      <span class="hud-note">paused for memory</span>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-label">Finished</span>
+      <strong class="hud-value" id="hud-done">0/0</strong>
+      <span class="hud-note" id="hud-done-note">arrived requests</span>
+    </div>
+    <div class="hud-cell hud-wide">
+      <div class="hud-row">
+        <span class="hud-label">KV pool</span>
+        <strong class="hud-value" id="hud-kv">n/a</strong>
+        <span class="hud-note" id="hud-kv-note">no block pool before Act 4</span>
+      </div>
+      <div class="meter"><div class="meter-fill kv" id="hud-kv-bar" style="width:0%"></div></div>
+    </div>
+    <div class="hud-cell hud-wide">
+      <div class="hud-row">
+        <span class="hud-label">GPU VRAM</span>
+        <strong class="hud-value" id="hud-vram">waiting</strong>
+        <span class="hud-note" id="hud-vram-note">allocated / reserved</span>
+      </div>
+      <div class="meter double">
+        <div class="meter-fill reserved" id="hud-vram-reserved" style="width:0%"></div>
+        <div class="meter-fill alloc" id="hud-vram-alloc" style="width:0%"></div>
+      </div>
+    </div>
+    <div class="hud-cell">
+      <span class="hud-label">Output</span>
+      <strong class="hud-value" id="hud-tps">0.0</strong>
+      <span class="hud-note">tok/s so far</span>
+    </div>
+  </section>
+
+  <main class="grid">
+    <section class="panel panel-users" aria-label="Users">
+      <div class="panel-head">
+        <h2>Users</h2>
+        <span class="hint">click a card to pin · exact state per request</span>
+      </div>
+      <div id="users-grid" class="users-grid">
+        <div class="empty">Waiting for requests…</div>
+      </div>
+    </section>
+
+    <section class="panel panel-inspector" aria-label="Inspector">
+      <div class="panel-head">
+        <h2>Inspector</h2>
+        <span class="hint" id="insp-hint">pinned user</span>
+      </div>
+      <div id="insp-empty" class="empty">No request has arrived yet.</div>
+      <div id="insp-body" class="insp-body" hidden>
+        <div class="insp-head">
+          <span class="ident-dot" id="insp-dot"></span>
+          <div class="insp-id">
+            <div class="insp-name" id="insp-name">—</div>
+            <div class="insp-sub" id="insp-sub">—</div>
+          </div>
+          <span class="state-badge" id="insp-state">
+            <span class="state-icon" id="insp-state-icon"></span>
+            <span id="insp-state-text"></span>
+          </span>
+        </div>
+        <dl class="kv" id="insp-metrics"></dl>
+        <div class="insp-section">
+          <h3>Prompt preview</h3>
+          <pre id="insp-prompt" class="insp-text prompt"></pre>
+        </div>
+        <div class="insp-section">
+          <h3>Output <span class="mini-hint" id="insp-out-note"></span></h3>
+          <pre id="insp-output" class="insp-text output"></pre>
+        </div>
+        <div class="insp-section">
+          <h3>Token gaps</h3>
+          <div id="insp-gaps" class="insp-gaps"></div>
+        </div>
+        <div class="insp-section">
+          <h3>Request events <span class="mini-hint">last 10</span></h3>
+          <div id="insp-events" class="insp-events"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel panel-timeline" aria-label="Request timeline">
+      <div class="panel-head">
+        <h2>Request timeline</h2>
+        <span class="legend">
+          <span class="lg lg-queued"></span> queued
+          <span class="lg lg-prefill"></span> prefill
+          <span class="lg lg-decode"></span> decode tokens
+          <span class="lg lg-finish"></span> finish
+        </span>
+      </div>
+      <div id="timeline" class="timeline"></div>
+    </section>
+
+    <section class="panel panel-waterfall" aria-label="Scheduler waterfall">
+      <div class="panel-head">
+        <h2>Step waterfall</h2>
+        <span class="hint">what ran in each GPU tick</span>
+      </div>
+      <div id="waterfall" class="waterfall"></div>
+    </section>
+
+    <section class="panel panel-telemetry" aria-label="Telemetry">
+      <div class="panel-head">
+        <h2>Telemetry</h2>
+        <span class="hint">per GPU tick · last 80</span>
+      </div>
+      <div id="telemetry" class="telemetry"></div>
+    </section>
+
+    <section class="panel panel-events" aria-label="Event stream">
+      <div class="panel-head">
+        <h2>Event stream</h2>
+        <div class="event-controls">
+          <select id="filter-type" class="btn btn-sm" aria-label="Filter by event type">
+            <option value="all">All types</option>
+          </select>
+          <select id="filter-user" class="btn btn-sm" aria-label="Filter by user">
+            <option value="all">All users</option>
+          </select>
+          <label class="follow"><input type="checkbox" id="follow-tail" checked> follow tail</label>
+        </div>
+      </div>
+      <div id="event-list" class="event-list"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    v0 · every panel is derived from the engine event log and per-tick telemetry ·
+    KV pool visuals appear once the engine has a block pool (Act 4+)
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

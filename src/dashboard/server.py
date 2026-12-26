@@ -1,0 +1,184 @@
+import json
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+STATIC_DIR = Path(__file__).resolve().parents[2] / "dashboard"
+
+STATIC_FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+}
+
+
+def load_jsonl(path: str | Path) -> list[dict]:
+    records: list[dict] = []
+    with Path(path).open(encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                records.append(json.loads(line))
+    return records
+
+
+def build_replay_payload(run_dir: str | Path) -> dict:
+    run_dir = Path(run_dir)
+    events_path = run_dir / "events.jsonl"
+    telemetry_path = run_dir / "telemetry.jsonl"
+    summary_path = run_dir / "summary.json"
+    missing = [
+        p.name for p in (events_path, telemetry_path, summary_path) if not p.exists()
+    ]
+    if missing:
+        raise FileNotFoundError(
+            f"{run_dir} is missing {', '.join(missing)}; rerun the act script to "
+            "generate events and telemetry."
+        )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    events = load_jsonl(events_path)
+    ticks = load_jsonl(telemetry_path)
+    events.sort(key=lambda r: (r["t"], r.get("seq", 0)))
+    ticks.sort(key=lambda r: (r["t"], r.get("seq", 0)))
+    end_times = [float(summary.get("wall_s", 0.0))]
+    end_times += [float(r["t"]) for r in events]
+    end_times += [float(tk["t"]) for tk in ticks]
+    duration = max(end_times) or 1.0
+    return {
+        "mode": "replay",
+        "meta": {
+            "act": summary.get("act"),
+            "name": summary.get("name"),
+            "model_id": summary.get("model_id"),
+            "dtype": summary.get("dtype"),
+            "device": summary.get("device"),
+            "seed": summary.get("seed"),
+        },
+        "summary": summary,
+        "events": events,
+        "ticks": ticks,
+        "duration": duration,
+    }
+
+
+class DashboardHandler(BaseHTTPRequestHandler):
+    server_version = "ServingInspector/0.1"
+
+    def log_message(self, fmt, *args):
+        return
+
+    def _send(self, status: int, body, content_type: str) -> None:
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode("utf-8")
+        elif isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+        try:
+            if path == "/api/live":
+                self._handle_live(query)
+            elif path == "/api/run":
+                self._handle_run()
+            elif path in STATIC_FILES:
+                self._handle_static(*STATIC_FILES[path])
+            else:
+                self._send(404, {"error": "not found", "path": path}, "application/json")
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            self._send(500, {"error": str(exc)}, "application/json")
+
+    def _handle_static(self, name: str, content_type: str) -> None:
+        target = (self.server.static_dir / name).read_bytes()
+        self._send(200, target, content_type)
+
+    def _handle_live(self, query: dict) -> None:
+        emitter = self.server.emitter
+        if emitter is None:
+            self._send(
+                404,
+                {"error": "live mode not available; use replay"},
+                "application/json",
+            )
+            return
+        after_event = int(query.get("after_event", ["0"])[0])
+        after_tick = int(query.get("after_tick", ["0"])[0])
+        snap = emitter.snapshot(after_event=after_event, after_tick=after_tick)
+        snap["mode"] = "live"
+        snap["meta"] = self.server.meta
+        self._send(200, snap, "application/json")
+
+    def _handle_run(self) -> None:
+        payload = self.server.replay_payload
+        if payload is None:
+            self._send(404, {"error": "replay mode not available"}, "application/json")
+            return
+        self._send(200, payload, "application/json")
+
+
+def _make_server(host: str, port: int, static_dir: str | Path) -> ThreadingHTTPServer:
+    if not (Path(static_dir) / "index.html").exists():
+        raise FileNotFoundError(f"Dashboard front-end not found in {static_dir}")
+    httpd = ThreadingHTTPServer((host, port), DashboardHandler)
+    httpd.daemon_threads = True
+    httpd.static_dir = Path(static_dir)
+    httpd.emitter = None
+    httpd.meta = {}
+    httpd.replay_payload = None
+    return httpd
+
+
+def _serve_in_thread(httpd: ThreadingHTTPServer, url: str, open_browser: bool):
+    thread = threading.Thread(
+        target=httpd.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True
+    )
+    thread.start()
+    if open_browser:
+        timer = threading.Timer(0.35, lambda: webbrowser.open(url))
+        timer.daemon = True
+        timer.start()
+    return thread
+
+
+def start_live_server(
+    emitter,
+    port: int = 8765,
+    meta: dict | None = None,
+    open_browser: bool = False,
+    host: str = "127.0.0.1",
+    static_dir: str | Path | None = None,
+):
+    httpd = _make_server(host, port, static_dir or STATIC_DIR)
+    httpd.emitter = emitter
+    httpd.meta = meta or {}
+    url = f"http://{host}:{httpd.server_address[1]}/"
+    _serve_in_thread(httpd, url, open_browser)
+    return httpd, url
+
+
+def start_replay_server(
+    run_dir: str | Path,
+    port: int = 8765,
+    open_browser: bool = False,
+    host: str = "127.0.0.1",
+    static_dir: str | Path | None = None,
+):
+    payload = build_replay_payload(run_dir)
+    httpd = _make_server(host, port, static_dir or STATIC_DIR)
+    httpd.replay_payload = payload
+    httpd.meta = payload["meta"]
+    url = f"http://{host}:{httpd.server_address[1]}/"
+    _serve_in_thread(httpd, url, open_browser)
+    return httpd, url, payload

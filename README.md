@@ -18,6 +18,10 @@ Instead of implementing every optimization upfront, each experiment introduces a
 
 The goal isn't to outperform production inference engines. It's to understand the systems engineering behind them.
 
+For the beginner-friendly system design diagrams, see [`docs/mermaid.md`](docs/mermaid.md).
+
+Every run is recorded as an inspectable event trace. The **Serving Inspector** dashboard (live, replayable, or exported as a single offline HTML file) shows each simulated user's state, token stream, queue wait, step waterfall, and telemetry as literal data — see [`docs/dashboard.md`](docs/dashboard.md).
+
 ---
 
 ## The Philosophy
@@ -164,6 +168,25 @@ The objective is to understand not just whether an optimization works, but why i
 
 ---
 
+## Serving Inspector (Dashboard)
+
+Engine runs emit `events.jsonl` and `telemetry.jsonl` into `runs/actN/`. The dashboard folds that single event log into every view, so the HUD, user cards, timeline, step waterfall, telemetry charts, event stream, and inspector cannot disagree.
+
+```powershell
+# replay a recorded run with playback controls (opens the browser)
+.\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act0
+
+# run Act 0 with a live dashboard
+.\.venv\Scripts\python.exe scripts\act0_baseline.py --dashboard
+
+# export a self-contained offline HTML file
+.\.venv\Scripts\python.exe scripts\export_dashboard.py --run-dir runs\act0 --out runs\act0\dashboard.html
+```
+
+Deep links work in replay and exports: `dashboard.html#t=6.2` freezes at 6.2 s, and `dashboard.html#t=6.2&u=U4` also pins user U4 in the inspector.
+
+---
+
 ## Project Structure
 
 ```text
@@ -173,28 +196,41 @@ cache-me-if-you-can/
 │   └── logo.png
 │
 ├── src/
-│   └── engine/
-│       ├── scheduler/
-│       ├── kv_cache/
-│       ├── model_runner/
-│       └── prefix_cache/
+│   ├── engine/
+│   │   ├── events.py            # EventLog: events + telemetry, live subscribers
+│   │   ├── model_runner.py
+│   │   ├── scheduler/           # later acts
+│   │   ├── kv_cache/            # later acts
+│   │   └── prefix_cache/        # later acts
+│   └── dashboard/
+│       └── server.py            # stdlib HTTP server: /api/live, /api/run
+│
+├── dashboard/                   # Serving Inspector front-end (vanilla HTML/CSS/JS)
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
 │
 ├── scripts/
 │   ├── act0_baseline.py
-│   ├── act1_oom.py
-│   ├── act2_continuous_batching.py
+│   ├── serve_dashboard.py
+│   ├── export_dashboard.py
 │   └── ...
 │
 ├── notebooks/
 │   ├── act0_baseline.ipynb
-│   ├── act1_oom.ipynb
 │   └── ...
 │
 ├── docs/
+│   ├── mermaid.md
+│   ├── dashboard.md
+│   ├── diagrams/
 │   └── acts/
 │
 ├── tests/
+│   ├── test_events.py
+│   └── test_dashboard.py
 │
+├── runs/                        # gitignored experiment artifacts (logs, events, metrics)
 ├── app.py
 ├── PROJECT.md
 ├── README.md
