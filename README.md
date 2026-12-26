@@ -1,8 +1,18 @@
-# Cache Me If You Can
+ <p align="center">
+  <img src="assets/logo.png" width="550" alt="Cache Me If You Can Logo">
+</p>
 
-**A Mini LLM Serving Lab**
+<h1 align="center">Cache Me If You Can</h1>
 
-> Break a naive LLM server. Understand why it breaks. Build the systems that fix it.
+<p align="center">
+  <strong>A Mini LLM Serving Lab</strong>
+</p>
+
+<p align="center">
+  Break a naive LLM server. Understand why it breaks. Build the systems that fix it.
+</p>
+
+---
 
 Cache Me If You Can is an experimental LLM inference server built around Qwen2.5-0.5B and a 6 GB RTX 4050 Laptop GPU. It starts with a naive `model.generate()`-style implementation and gradually evolves into a small serving engine through controlled experiments.
 
@@ -70,27 +80,35 @@ The project is organized into acts. Each act introduces a failure scenario, inve
 | 07 | Admission Control | Queueing, fairness, and overload handling |
 
 ### Act 00 — Innocent Baseline
+
 Establish a naive generation server and measure its behavior under concurrent simulated workloads.
 
 ### Act 01 — The OOM Crash
+
 Push the server beyond its memory budget. Investigate KV cache growth, VRAM allocation, and the consequences of CUDA out-of-memory errors.
 
 ### Act 02 — Continuous Batching
+
 Replace static request execution with a scheduler that admits and removes requests during ongoing generation.
 
 ### Act 03 — Chunked Prefill
+
 Break large prompt processing into smaller chunks to reduce interference with ongoing decode requests.
 
 ### Act 04 — Paged KV Cache
+
 Replace contiguous per-request KV reservations with fixed-size blocks and per-request block tables.
 
 ### Act 05 — Preemption and Offloading
+
 Explore what happens when the KV pool fills up. Compare CPU offloading against discarding and recomputing KV state.
 
 ### Act 06 — Prefix / Radix Cache
+
 Reuse matching KV prefixes across requests to reduce redundant computation and memory consumption.
 
 ### Act 07 — Admission Control and Fairness
+
 Introduce bounded queues, admission policies, cancellation handling, and fair scheduling under overload.
 
 ---
@@ -153,6 +171,9 @@ The objective is to understand not just whether an optimization works, but why i
 ```text
 cache-me-if-you-can/
 │
+├── assets/
+│   └── logo.png
+│
 ├── src/
 │   └── engine/
 │       ├── scheduler/
@@ -204,6 +225,7 @@ The project is considered successful when:
 This is an educational systems engineering project, not a production inference framework.
 
 **In scope:**
+
 - Single-GPU inference.
 - Request scheduling.
 - KV cache management.
@@ -213,6 +235,7 @@ This is an educational systems engineering project, not a production inference f
 - Reproducible experiments.
 
 **Out of scope:**
+
 - Production-level throughput benchmarks.
 - Multi-GPU distributed inference.
 - Model training and fine-tuning.
@@ -242,6 +265,8 @@ Model weights and third-party dependencies retain their respective licenses.
 
 ---
 
-**Break it. Measure it. Understand it. Fix it.**
-
-*Cache Me If You Can.*
+<p align="center">
+  <strong>Break it. Measure it. Understand it. Fix it.</strong>
+  <br>
+  <em>Cache Me If You Can.</em>
+</p>
