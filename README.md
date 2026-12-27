@@ -10,6 +10,33 @@
   Break a naive LLM server. Understand why it breaks. Build the systems that fix it.
 </p>
 
+<p align="center">
+  <a href="https://github.com/matthew-sudo2/cache-me-if-you-can/actions/workflows/ci.yml"><img src="https://github.com/matthew-sudo2/cache-me-if-you-can/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-70928d.svg" alt="License: Apache 2.0"></a>
+  <a href="https://matthew-sudo2.github.io/cache-me-if-you-can/demo/"><img src="https://img.shields.io/badge/Interactive_Replays-GitHub_Pages-c8a258.svg" alt="Interactive Replays"></a>
+</p>
+
+---
+
+## Quick Start (30 seconds)
+
+```bash
+git clone https://github.com/matthew-sudo2/cache-me-if-you-can.git
+cd cache-me-if-you-can
+pip install -r requirements.txt
+
+# Launch the interactive menu (run any act 0–7 or replay a trace)
+python app.py
+```
+
+> **No NVIDIA GPU?** All 56 unit and end-to-end tests run on CPU (`pytest -q`), and you can scrub the real RTX 4050 traces right in your browser via [`docs/demo/index.html`](docs/demo/index.html).
+
+### Serving Inspector Screenshots
+
+| Chunked Prefill (`Act 3`) | Paged KV Block Pool + CPU Swap (`Act 5`) |
+|---|---|
+| ![Act 3 Chunked Prefill](assets/screenshots/act3_chunked.png) | ![Act 5 KV Block Pool](assets/screenshots/act5_kv_pool.png) |
+
 ---
 
 Cache Me If You Can is an experimental LLM inference server built around Qwen2.5-0.5B and a 6 GB RTX 4050 Laptop GPU. It starts with a naive `model.generate()`-style implementation and gradually evolves into a small serving engine through controlled experiments.
@@ -346,6 +373,10 @@ The project explores concepts found in modern inference systems:
 These projects serve as architectural references, not performance targets.
 
 ---
+
+## Contributing
+
+Contributions are welcome! See [`CONTRIBUTING.md`](CONTRIBUTING.md) for local setup, test commands (`pytest -q`, `node --check dashboard/app.js`), and starter ideas.
 
 ## License
 
