@@ -22,6 +22,8 @@ ACT3_DECODE_MAX_TOKENS = {"U1": 64, "U2": 96, "U4": 64, "U5": 96}
 ACT4_BURST_COUNT = 8
 ACT4_BURST_ARRIVAL_S = 0.4
 ACT4_BURST_MAX_TOKENS = 24
+ACT5_DEFAULT_TOTAL_BLOCKS = 128
+ACT5_MAX_TOKENS = {"U1": 48, "U2": 64, "U4": 48, "U5": 48}
 
 
 @dataclass(frozen=True)
@@ -139,3 +141,25 @@ def build_act4_workload(seed: int = 0, burst: int = ACT4_BURST_COUNT) -> Workloa
             )
         )
     return Workload(name="act4_paged", seed=seed, requests=tuple(requests))
+
+
+def build_act5_workload(seed: int = 0) -> Workload:
+    """Workload designed to genuinely exceed a tight BlockPool (e.g. 128x16=2048 tok).
+
+    U1, U2, U4 start decoding first (~846 prompt tokens total). U5 (~1395 prompt
+    tokens) arrives at t=0.25 s, pushing total live KV past 2048 tokens and
+    forcing preemption of an active victim without dropping any request.
+    """
+    spec = [("U1", 0.0), ("U2", 0.05), ("U4", 0.1), ("U5", 0.25)]
+    requests = []
+    for index, (user_id, arrival_s) in enumerate(spec):
+        requests.append(
+            Request(
+                request_id=make_request_id(index, user_id),
+                user_id=user_id,
+                prompt=build_prompt(user_id, seed),
+                max_tokens=ACT5_MAX_TOKENS[user_id],
+                arrival_s=arrival_s,
+            )
+        )
+    return Workload(name="act5_preempt", seed=seed, requests=tuple(requests))

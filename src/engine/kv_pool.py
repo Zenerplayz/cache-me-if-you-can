@@ -139,6 +139,36 @@ class BlockPool:
         self.free_events += 1
         return freed
 
+    def swap_out(self, request_id: str) -> tuple[torch.Tensor, torch.Tensor, int, int]:
+        """Copy a request's physical blocks from GPU pool to CPU RAM and free GPU blocks.
+
+        Returns ``(k_cpu, v_cpu, num_tokens, freed_blocks)``.
+        """
+        table = self.tables[request_id]
+        idx = torch.tensor(table.blocks, dtype=torch.long, device=self.device)
+        k_cpu = self.k_pool[:, idx].detach().to("cpu", non_blocking=False).contiguous()
+        v_cpu = self.v_pool[:, idx].detach().to("cpu", non_blocking=False).contiguous()
+        num_tokens = table.num_tokens
+        freed = self.free(request_id)
+        return k_cpu, v_cpu, num_tokens, freed
+
+    def swap_in(
+        self,
+        request_id: str,
+        k_cpu: torch.Tensor,
+        v_cpu: torch.Tensor,
+        num_tokens: int,
+    ) -> tuple[BlockTable, int]:
+        """Allocate fresh GPU blocks and copy swapped CPU KV tensors back into the pool.
+
+        Caller drops references to ``k_cpu`` / ``v_cpu`` afterward to free CPU RAM.
+        """
+        table, new_blocks = self.allocate(request_id, num_tokens)
+        idx = torch.tensor(table.blocks, dtype=torch.long, device=self.device)
+        self.k_pool[:, idx] = k_cpu.to(self.device, non_blocking=False)
+        self.v_pool[:, idx] = v_cpu.to(self.device, non_blocking=False)
+        return table, new_blocks
+
     # ---------- K/V tensor read & write ----------
 
     def write_prefill(self, request_id: str, cache: DynamicCache) -> None:

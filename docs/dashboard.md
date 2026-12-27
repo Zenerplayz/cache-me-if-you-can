@@ -188,6 +188,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   emits `PREFILL_CHUNK` events, and supports `--dashboard` for single-mode runs.
 - `scripts/act4_paged.py` — Act 4 run script; runs `contiguous`, `paged`, or `both`,
   emits `KV_ALLOC` / `KV_FREE` events and live `kv` ticks.
+- `scripts/act5_preempt.py` — Act 5 run script; runs `recompute`, `swap`, or `both`,
+  emits `PREEMPT` / `SWAP_OUT` / `SWAP_IN` / `RECOMPUTE` / `RESUME` events.
 - `src/engine/events.py` — `EventLog` used by runner and scripts.
 - `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
   export tests.
@@ -237,7 +239,9 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   telemetry sparkline, `KV_ALLOC` / `KV_FREE` event stream badges, and header meta
   `paged KV (B=16, 512 blk)` / `contiguous padded KV` (see
   [`docs/acts/act4_paged.md`](acts/act4_paged.md)).
-- **Act 5**: preempted state, swap vs recompute spans, CPU RAM shelf.
+- **Act 5 (done)**: `SWAPPED` / `RECOMPUTE` states, live HUD **PREEMPTED** counter,
+  `PREEMPT` / `SWAP_OUT` / `SWAP_IN` / `RECOMPUTE` / `RESUME` events, and header meta
+  `preempt=swap|recompute` (see [`docs/acts/act5_preempt.md`](acts/act5_preempt.md)).
 - **Act 6**: shared-prefix refcount badges, cache-hit telemetry, radix match in inspector.
 - **Act 7**: admission/reject reasons, bounded queue, fairness stats, side-by-side replay and
   exported evidence dashboards per act.

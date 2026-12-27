@@ -630,6 +630,7 @@
     else if (meta.chunk_size != null) parts.push(`chunk ${meta.chunk_size} tok`);
     if (meta.kv_mode === "paged") parts.push(`paged KV (B=${meta.block_size}, ${meta.total_blocks} blk)`);
     else if (meta.kv_mode === "contiguous") parts.push("contiguous padded KV");
+    if (meta.preempt_mode) parts.push(`preempt=${meta.preempt_mode} (${meta.total_blocks} blk)`);
     if (meta.vram_fraction != null) parts.push(`VRAM cap ${(meta.vram_fraction * 100).toFixed(0)}%`);
     setText(el.actSub, parts.length ? parts.join(" · ") : "unknown run");
   }

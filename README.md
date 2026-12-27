@@ -103,7 +103,7 @@ Replace contiguous per-request KV reservations with fixed-size blocks and per-re
 
 ### Act 05 — Preemption and Offloading
 
-Explore what happens when the KV pool fills up. Compare CPU offloading against discarding and recomputing KV state.
+Explore what happens when the KV pool fills up. Compare CPU offloading against discarding and recomputing KV state. Against a tight `128 × 16 = 2,048`-token pool (`24.0 MiB`), both modes complete **4/4 requests** with **1 preemption / 1 resume**, peak **123/128 blocks** (`1,051.3 MiB` VRAM), and **4/4 identical GPU outputs**. CPU swap (`28.4 ms` total for `5.25 MiB`) is **3.7× faster** than recomputing `U4`'s `446` tokens (`104.2 ms`), cutting wall time from **10.24 s to 9.79 s**. Write-up: [`docs/acts/act5_preempt.md`](docs/acts/act5_preempt.md).
 
 ### Act 06 — Prefix / Radix Cache
 
@@ -218,6 +218,7 @@ cache-me-if-you-can/
 │   │   ├── chunked_server.py    # Act 3 full vs chunked ChunkedPrefillServer
 │   │   ├── kv_pool.py           # Act 4 BlockPool + per-request BlockTable
 │   │   ├── paged_server.py      # Act 4 contiguous vs paged PagedServer
+│   │   ├── preempt_server.py    # Act 5 recompute vs CPU swap PreemptServer
 │   │   ├── kv.py                # KV bytes-per-token math
 │   │   ├── scheduler/           # later acts
 │   │   ├── kv_cache/            # later acts
@@ -236,6 +237,7 @@ cache-me-if-you-can/
 │   ├── act2_batching.py
 │   ├── act3_chunked.py
 │   ├── act4_paged.py
+│   ├── act5_preempt.py
 │   ├── serve_dashboard.py
 │   ├── export_dashboard.py
 │   └── ...
@@ -253,7 +255,8 @@ cache-me-if-you-can/
 │       ├── act1_oom.md
 │       ├── act2_batching.md
 │       ├── act3_chunked.md
-│       └── act4_paged.md
+│       ├── act4_paged.md
+│       └── act5_preempt.md
 │
 ├── tests/
 │   ├── test_events.py
@@ -265,7 +268,8 @@ cache-me-if-you-can/
 │   ├── test_batching_server.py
 │   ├── test_chunked_server.py
 │   ├── test_kv_pool.py
-│   └── test_paged_server.py
+│   ├── test_paged_server.py
+│   └── test_preempt_server.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)
 ├── app.py
