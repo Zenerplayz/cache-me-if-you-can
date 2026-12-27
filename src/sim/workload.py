@@ -19,6 +19,9 @@ ACT2_BURST_ARRIVAL_S = U7_PERSONA.arrival_s
 ACT3_BOMB_DOCS = U3_BOMB_DOC_COUNT
 ACT3_BOMB_ARRIVAL_S = 0.8
 ACT3_DECODE_MAX_TOKENS = {"U1": 64, "U2": 96, "U4": 64, "U5": 96}
+ACT4_BURST_COUNT = 8
+ACT4_BURST_ARRIVAL_S = 0.4
+ACT4_BURST_MAX_TOKENS = 24
 
 
 @dataclass(frozen=True)
@@ -118,3 +121,21 @@ def build_act3_workload(
         )
     )
     return Workload(name="act3_chunked", seed=seed, requests=tuple(requests))
+
+
+def build_act4_workload(seed: int = 0, burst: int = ACT4_BURST_COUNT) -> Workload:
+    if burst < 1:
+        raise ValueError(f"burst must be >= 1, got {burst}")
+    base = build_act0_workload(seed)
+    requests = list(base.requests)
+    for i in range(burst):
+        requests.append(
+            Request(
+                request_id=make_request_id(len(requests), "U7"),
+                user_id="U7",
+                prompt=build_prompt("U7", seed, index=i),
+                max_tokens=ACT4_BURST_MAX_TOKENS,
+                arrival_s=ACT4_BURST_ARRIVAL_S,
+            )
+        )
+    return Workload(name="act4_paged", seed=seed, requests=tuple(requests))

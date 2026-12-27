@@ -186,6 +186,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   emits tick `slots`, and supports `--dashboard` for single-policy runs.
 - `scripts/act3_chunked.py` — Act 3 run script; runs `full`, `chunked`, or `both`,
   emits `PREFILL_CHUNK` events, and supports `--dashboard` for single-mode runs.
+- `scripts/act4_paged.py` — Act 4 run script; runs `contiguous`, `paged`, or `both`,
+  emits `KV_ALLOC` / `KV_FREE` events and live `kv` ticks.
 - `src/engine/events.py` — `EventLog` used by runner and scripts.
 - `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
   export tests.
@@ -231,7 +233,10 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 - **Act 3 (done)**: `PREFILL_CHUNK` segments on the timeline and header meta `chunk 256 tok` /
   `full prefill` so the interleaved 256-token prefill chunks and steady green decode ticks
   are directly visible (see [`docs/acts/act3_chunked.md`](acts/act3_chunked.md)).
-- **Act 4**: KV block grid (used/free/cached), block table in inspector, fragmentation view.
+- **Act 4 (done)**: live HUD **KV pool** meter (`used/total` blocks and %), **KV blocks used**
+  telemetry sparkline, `KV_ALLOC` / `KV_FREE` event stream badges, and header meta
+  `paged KV (B=16, 512 blk)` / `contiguous padded KV` (see
+  [`docs/acts/act4_paged.md`](acts/act4_paged.md)).
 - **Act 5**: preempted state, swap vs recompute spans, CPU RAM shelf.
 - **Act 6**: shared-prefix refcount badges, cache-hit telemetry, radix match in inspector.
 - **Act 7**: admission/reject reasons, bounded queue, fairness stats, side-by-side replay and

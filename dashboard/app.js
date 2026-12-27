@@ -628,6 +628,8 @@
     if (meta.policy) parts.push(`${meta.policy} batching`);
     if (meta.mode === "full") parts.push("full prefill");
     else if (meta.chunk_size != null) parts.push(`chunk ${meta.chunk_size} tok`);
+    if (meta.kv_mode === "paged") parts.push(`paged KV (B=${meta.block_size}, ${meta.total_blocks} blk)`);
+    else if (meta.kv_mode === "contiguous") parts.push("contiguous padded KV");
     if (meta.vram_fraction != null) parts.push(`VRAM cap ${(meta.vram_fraction * 100).toFixed(0)}%`);
     setText(el.actSub, parts.length ? parts.join(" · ") : "unknown run");
   }

@@ -99,7 +99,7 @@ Break large prompt processing into smaller chunks to reduce interference with on
 
 ### Act 04 — Paged KV Cache
 
-Replace contiguous per-request KV reservations with fixed-size blocks and per-request block tables.
+Replace contiguous per-request KV reservations with fixed-size blocks and per-request block tables. Using a pre-allocated `BlockPool` (`512 × 16` tokens = `96.0 MiB`) against `U1–U5 + 8× U7`, KV waste drops from **81.1 % (`232.0 MiB`) to 3.4 % (`1.9 MiB`)**, `torch.cat` copies drop from **21 to 0**, and peak VRAM allocated drops from **1,790.8 to 1,143.5 MiB** (`-647.3 MiB`). Write-up: [`docs/acts/act4_paged.md`](docs/acts/act4_paged.md).
 
 ### Act 05 — Preemption and Offloading
 
@@ -216,6 +216,8 @@ cache-me-if-you-can/
 │   │   ├── batch_cache.py       # Act 2 left-padded KV merge / drop helpers
 │   │   ├── batching_server.py   # Act 2 static vs continuous BatchingServer
 │   │   ├── chunked_server.py    # Act 3 full vs chunked ChunkedPrefillServer
+│   │   ├── kv_pool.py           # Act 4 BlockPool + per-request BlockTable
+│   │   ├── paged_server.py      # Act 4 contiguous vs paged PagedServer
 │   │   ├── kv.py                # KV bytes-per-token math
 │   │   ├── scheduler/           # later acts
 │   │   ├── kv_cache/            # later acts
@@ -233,6 +235,7 @@ cache-me-if-you-can/
 │   ├── act1_oom.py
 │   ├── act2_batching.py
 │   ├── act3_chunked.py
+│   ├── act4_paged.py
 │   ├── serve_dashboard.py
 │   ├── export_dashboard.py
 │   └── ...
@@ -249,7 +252,8 @@ cache-me-if-you-can/
 │       ├── act0_baseline.md
 │       ├── act1_oom.md
 │       ├── act2_batching.md
-│       └── act3_chunked.md
+│       ├── act3_chunked.md
+│       └── act4_paged.md
 │
 ├── tests/
 │   ├── test_events.py
@@ -259,7 +263,9 @@ cache-me-if-you-can/
 │   ├── test_naive_server.py
 │   ├── test_batch_cache.py
 │   ├── test_batching_server.py
-│   └── test_chunked_server.py
+│   ├── test_chunked_server.py
+│   ├── test_kv_pool.py
+│   └── test_paged_server.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)
 ├── app.py
