@@ -81,6 +81,15 @@ PRESETS: dict[str, Preset] = {
         single_run_flag="--mode",
         defaults=(("--mode", "both"), ("--block-size", "16"), ("--total-blocks", "128"), ("--seed", "0")),
     ),
+    "act6": Preset(
+        key="act6",
+        act=6,
+        title="Act 6 — Prefix / Radix Cache",
+        summary="Share prefix KV blocks across U4/U8/U11 with refcounts & LRU eviction.",
+        script="scripts/act6_prefix.py",
+        single_run_flag="--mode",
+        defaults=(("--mode", "both"), ("--block-size", "16"), ("--total-blocks", "320"), ("--twins", "4"), ("--seed", "0")),
+    ),
 }
 
 
@@ -110,7 +119,7 @@ def build_command(
 
     # --dashboard in Acts 2-5 requires a single mode/policy (not 'both').
     if dashboard and preset.single_run_flag and params.get(preset.single_run_flag) == "both":
-        fallback = {"act2": "continuous", "act3": "chunked", "act4": "paged", "act5": "swap"}
+        fallback = {"act2": "continuous", "act3": "chunked", "act4": "paged", "act5": "swap", "act6": "radix"}
         params[preset.single_run_flag] = fallback[preset.key]
 
     for flag, val in params.items():
@@ -152,7 +161,7 @@ def interactive_menu(port: int = 8765) -> int:
     print("  [q] Quit")
     print()
 
-    choice = input("Pick a scenario [0-5, r, q]: ").strip().lower()
+    choice = input("Pick a scenario [0-6, r, q]: ").strip().lower()
     if choice in ("q", "quit", "exit", ""):
         return 0
 
@@ -195,7 +204,7 @@ def interactive_menu(port: int = 8765) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cache Me If You Can — Interactive Launcher")
-    parser.add_argument("--act", type=int, choices=range(0, 6), help="Run a specific act (0-5).")
+    parser.add_argument("--act", type=int, choices=range(0, 7), help="Run a specific act (0-6).")
     parser.add_argument("--replay", type=Path, help="Replay an existing run directory in Serving Inspector.")
     parser.add_argument("--list", action="store_true", help="List presets and saved runs, then exit.")
     parser.add_argument("--dry-run", action="store_true", help="Print the command without executing.")

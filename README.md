@@ -107,7 +107,7 @@ Explore what happens when the KV pool fills up. Compare CPU offloading against d
 
 ### Act 06 — Prefix / Radix Cache
 
-Reuse matching KV prefixes across requests to reduce redundant computation and memory consumption.
+Reuse matching KV prefixes across requests to reduce redundant computation and memory consumption. Indexing full `16`-token prompt blocks with `RadixPrefixCache` across `U4`, `4× U8`, and `U11` skips **9,376 / 11,409 prefill tokens (82.2 % saved)**, cuts peak used blocks from **245 to 137** (`-108`), drops mean TTFT from **0.301 s to 0.105 s** (`2.9×` faster), and matches `none` **7/7** on GPU. Write-up: [`docs/acts/act6_prefix.md`](docs/acts/act6_prefix.md).
 
 ### Act 07 — Admission Control and Fairness
 
@@ -224,6 +224,8 @@ cache-me-if-you-can/
 │   │   ├── kv_pool.py           # Act 4 BlockPool + per-request BlockTable
 │   │   ├── paged_server.py      # Act 4 contiguous vs paged PagedServer
 │   │   ├── preempt_server.py    # Act 5 recompute vs CPU swap PreemptServer
+│   │   ├── prefix_cache.py      # Act 6 RadixPrefixCache (refcounts + LRU)
+│   │   ├── prefix_server.py     # Act 6 none vs radix PrefixServer
 │   │   ├── kv.py                # KV bytes-per-token math
 │   │   ├── scheduler/           # later acts
 │   │   ├── kv_cache/            # later acts
@@ -243,6 +245,7 @@ cache-me-if-you-can/
 │   ├── act3_chunked.py
 │   ├── act4_paged.py
 │   ├── act5_preempt.py
+│   ├── act6_prefix.py
 │   ├── serve_dashboard.py
 │   ├── export_dashboard.py
 │   └── ...
@@ -261,7 +264,8 @@ cache-me-if-you-can/
 │       ├── act2_batching.md
 │       ├── act3_chunked.md
 │       ├── act4_paged.md
-│       └── act5_preempt.md
+│       ├── act5_preempt.md
+│       └── act6_prefix.md
 │
 ├── tests/
 │   ├── test_events.py
@@ -275,6 +279,7 @@ cache-me-if-you-can/
 │   ├── test_kv_pool.py
 │   ├── test_paged_server.py
 │   ├── test_preempt_server.py
+│   ├── test_prefix_cache.py
 │   └── test_app.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)

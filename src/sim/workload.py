@@ -5,7 +5,9 @@ from sim.users import (
     ACT0_PERSONAS,
     U3_BOMB_DOC_COUNT,
     U7_PERSONA,
+    U8_PERSONA,
     U10_PERSONA,
+    U11_PERSONA,
     build_prompt,
     build_u3_bomb_prompt,
 )
@@ -24,6 +26,8 @@ ACT4_BURST_ARRIVAL_S = 0.4
 ACT4_BURST_MAX_TOKENS = 24
 ACT5_DEFAULT_TOTAL_BLOCKS = 128
 ACT5_MAX_TOKENS = {"U1": 48, "U2": 64, "U4": 48, "U5": 48}
+ACT6_TWIN_COUNT = 4
+ACT6_DEFAULT_TOTAL_BLOCKS = 320
 
 
 @dataclass(frozen=True)
@@ -163,3 +167,45 @@ def build_act5_workload(seed: int = 0) -> Workload:
             )
         )
     return Workload(name="act5_preempt", seed=seed, requests=tuple(requests))
+
+
+def build_act6_workload(seed: int = 0, twins: int = ACT6_TWIN_COUNT) -> Workload:
+    """Shared-prefix workload: U4 + N U8 Prefix Twins + U11 Reconnector + U1 chatter."""
+    if twins < 1:
+        raise ValueError(f"twins must be >= 1, got {twins}")
+    requests = [
+        Request(
+            request_id=make_request_id(0, "U4"),
+            user_id="U4",
+            prompt=build_prompt("U8", seed, index=0),
+            max_tokens=ACT0_PERSONAS["U4"].max_tokens,
+            arrival_s=0.0,
+        ),
+        Request(
+            request_id=make_request_id(1, "U1"),
+            user_id="U1",
+            prompt=build_prompt("U1", seed),
+            max_tokens=ACT0_PERSONAS["U1"].max_tokens,
+            arrival_s=0.1,
+        ),
+    ]
+    for i in range(twins):
+        requests.append(
+            Request(
+                request_id=make_request_id(len(requests), "U8"),
+                user_id="U8",
+                prompt=build_prompt("U8", seed, index=i + 1),
+                max_tokens=U8_PERSONA.max_tokens,
+                arrival_s=0.25 + i * 0.15,
+            )
+        )
+    requests.append(
+        Request(
+            request_id=make_request_id(len(requests), "U11"),
+            user_id="U11",
+            prompt=build_prompt("U11", seed),
+            max_tokens=U11_PERSONA.max_tokens,
+            arrival_s=0.25 + twins * 0.15 + 0.15,
+        )
+    )
+    return Workload(name="act6_prefix", seed=seed, requests=tuple(requests))

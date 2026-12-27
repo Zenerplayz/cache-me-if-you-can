@@ -130,6 +130,31 @@ _U7_CHECKS = [
 ]
 
 U10_PERSONA = Persona("U10", "Memory Hog", max_tokens=16, arrival_s=6.0)
+U8_PERSONA = Persona("U8", "Prefix Twin", max_tokens=24, arrival_s=0.2)
+U11_PERSONA = Persona("U11", "Reconnector", max_tokens=24, arrival_s=0.8)
+
+_PREFIX_TWIN_QUESTIONS = [
+    "Which record mentions a storm damaging the roof lantern, and when did it close?",
+    "How many volumes were borrowed in 1912, and which school borrowed the most?",
+    "What must visitors do with coats and bags before entering the reading rooms?",
+    "What omission did the donor of the June 2024 nautical charts point out?",
+    "Summarize the rules on citing record ids and units in two sentences.",
+    "Which record mentions ink pens, and what writing tool is permitted instead?",
+]
+
+SHARED_ARCHIVE_HANDBOOK = (
+    RAG_SYSTEM_PROMPT
+    + "\n\nExtended Archive Policies and Historical Notes:\n"
+    + "\n".join(
+        f"[Policy {i:02d}] Librarians verifying entries from {1900 + i} to {1920 + i} must "
+        f"cross-check shelf marks against the Meridian main ledger, record exact units, "
+        f"preserve donor annotations verbatim, and store fragile folios in the climate annex "
+        f"whenever humidity exceeds fifty percent."
+        for i in range(1, 25)
+    )
+    + "\n\nRetrieved records:\n"
+    + "\n".join(_RAG_PASSAGES)
+)
 U10_TURN_COUNT = 351
 _U10_QUESTS = [
     "the drowned bell tower",
@@ -183,6 +208,20 @@ def _build_u7_prompt(seed: int, index: int) -> str:
         f"Assistant: {tip}\n"
         f"User: {check}\n"
         "Assistant:"
+    )
+
+
+def _build_u8_prompt(seed: int, index: int) -> str:
+    shift = random.Random(seed).randrange(len(_PREFIX_TWIN_QUESTIONS))
+    question = _PREFIX_TWIN_QUESTIONS[(shift + index) % len(_PREFIX_TWIN_QUESTIONS)]
+    return SHARED_ARCHIVE_HANDBOOK + f"\n\nQuestion: {question}\nAnswer:"
+
+
+def _build_u11_prompt(rng: random.Random) -> str:
+    question = rng.choice(_PREFIX_TWIN_QUESTIONS)
+    return (
+        SHARED_ARCHIVE_HANDBOOK
+        + f"\n\nQuestion: {question}\nAnswer: [Reconnected session] Please verify concisely."
     )
 
 
@@ -248,10 +287,12 @@ def _build_u5_prompt(rng: random.Random) -> str:
 
 
 def build_prompt(user_id: str, seed: int = 0, index: int = 0) -> str:
-    if user_id not in ACT0_PERSONAS and user_id not in ("U7", "U10"):
+    if user_id not in ACT0_PERSONAS and user_id not in ("U7", "U8", "U10", "U11"):
         raise KeyError(f"Unknown user: {user_id}")
     if user_id == "U7":
         return _build_u7_prompt(seed, index)
+    if user_id == "U8":
+        return _build_u8_prompt(seed, index)
     rng = random.Random(seed * 1000 + int(user_id[1:]))
     builders = {
         "U1": _build_u1_prompt,
@@ -260,5 +301,6 @@ def build_prompt(user_id: str, seed: int = 0, index: int = 0) -> str:
         "U4": _build_u4_prompt,
         "U5": _build_u5_prompt,
         "U10": _build_u10_prompt,
+        "U11": _build_u11_prompt,
     }
     return builders[user_id](rng)

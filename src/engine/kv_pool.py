@@ -114,6 +114,37 @@ class BlockPool:
         self.alloc_events += 1
         return table, len(blocks)
 
+    def allocate_with_prefix(
+        self, request_id: str, prefix_blocks: list[int], total_tokens: int
+    ) -> tuple[BlockTable, list[int]]:
+        """Attach shared ``prefix_blocks`` and allocate fresh blocks for the suffix.
+
+        Returns ``(table, newly_allocated_blocks)``.
+        """
+        if request_id in self.tables:
+            raise ValueError(f"Request {request_id} already has a block table")
+        total_needed = self.blocks_needed(total_tokens)
+        suffix_count = max(0, total_needed - len(prefix_blocks))
+        new_blocks = self._pop_blocks(suffix_count) if suffix_count > 0 else []
+        table = BlockTable(
+            request_id=request_id,
+            block_size=self.block_size,
+            blocks=list(prefix_blocks) + new_blocks,
+            num_tokens=total_tokens,
+        )
+        self.tables[request_id] = table
+        if new_blocks:
+            self.alloc_events += 1
+        return table, new_blocks
+
+    def return_blocks(self, block_ids: list[int]) -> int:
+        """Return specific physical block IDs to the free list."""
+        if not block_ids:
+            return 0
+        self.free_blocks.extend(block_ids)
+        self.free_events += 1
+        return len(block_ids)
+
     def grow_for_token(self, request_id: str) -> tuple[int, int]:
         """Reserve space for one more token lazily.
 

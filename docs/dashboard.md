@@ -190,6 +190,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   emits `KV_ALLOC` / `KV_FREE` events and live `kv` ticks.
 - `scripts/act5_preempt.py` — Act 5 run script; runs `recompute`, `swap`, or `both`,
   emits `PREEMPT` / `SWAP_OUT` / `SWAP_IN` / `RECOMPUTE` / `RESUME` events.
+- `scripts/act6_prefix.py` — Act 6 run script; runs `none`, `radix`, or `both`,
+  emits `PREFIX_HIT` / `PREFIX_EVICT` events and `shared` / `cached` block counts.
 - `src/engine/events.py` — `EventLog` used by runner and scripts.
 - `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
   export tests.
@@ -243,6 +245,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 - **Act 5 (done)**: `SWAPPED` / `RECOMPUTE` states, live HUD **PREEMPTED** counter,
   `PREEMPT` / `SWAP_OUT` / `SWAP_IN` / `RECOMPUTE` / `RESUME` events, and header meta
   `preempt=swap|recompute` (see [`docs/acts/act5_preempt.md`](acts/act5_preempt.md)).
-- **Act 6**: shared-prefix refcount badges, cache-hit telemetry, radix match in inspector.
+- **Act 6 (done)**: `PREFIX_HIT` / `PREFIX_EVICT` events, `shared` / `cached` telemetry
+  counters, and shared prefix blocks preserved in the **KV Block Pool** grid (see
+  [`docs/acts/act6_prefix.md`](acts/act6_prefix.md)).
 - **Act 7**: admission/reject reasons, bounded queue, fairness stats, side-by-side replay and
   exported evidence dashboards per act.
