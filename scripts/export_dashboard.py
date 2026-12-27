@@ -1,4 +1,5 @@
 import argparse
+import base64
 import json
 import sys
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from dashboard.server import STATIC_DIR, build_replay_payload
+from dashboard.server import ASSETS_DIR, STATIC_DIR, build_replay_payload
 
 
 def render_export_html(payload: dict) -> str:
@@ -21,6 +22,10 @@ def render_export_html(payload: dict) -> str:
         raise RuntimeError("index.html is missing the expected stylesheet/script tags")
 
     html = html.replace(link_tag, f"<style>\n{css}\n</style>")
+    logo_path = ASSETS_DIR / "logo.png"
+    if logo_path.exists():
+        b64 = base64.b64encode(logo_path.read_bytes()).decode("ascii")
+        html = html.replace('src="logo.png"', f'src="data:image/png;base64,{b64}"')
     html = html.replace(
         script_tag,
         "<script>window.__DASHBOARD_DATA__ = " + data_json + ";</script>\n"

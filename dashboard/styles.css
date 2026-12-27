@@ -68,13 +68,13 @@ body {
 .brand { display: flex; align-items: center; gap: 10px; min-width: 260px; }
 
 .brand-mark {
-  width: 32px; height: 32px;
-  display: grid; place-items: center;
+  width: 34px; height: 34px;
+  display: block;
+  object-fit: contain;
+  padding: 2px;
   border-radius: 0;
   background: var(--panel-2);
-  color: var(--accent);
-  font-size: 16px;
-  border: 1px solid var(--border-hi);
+  border: 1px solid var(--border);
 }
 
 .brand h1 {

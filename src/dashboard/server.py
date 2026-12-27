@@ -6,12 +6,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 STATIC_DIR = Path(__file__).resolve().parents[2] / "dashboard"
+ASSETS_DIR = Path(__file__).resolve().parents[2] / "assets"
 
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/logo.png": (ASSETS_DIR / "logo.png", "image/png"),
 }
 
 
@@ -100,9 +102,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._send(500, {"error": str(exc)}, "application/json")
 
-    def _handle_static(self, name: str, content_type: str) -> None:
-        target = (self.server.static_dir / name).read_bytes()
-        self._send(200, target, content_type)
+    def _handle_static(self, name: str | Path, content_type: str) -> None:
+        path = name if isinstance(name, Path) else self.server.static_dir / name
+        self._send(200, path.read_bytes(), content_type)
 
     def _handle_live(self, query: dict) -> None:
         emitter = self.server.emitter
