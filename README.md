@@ -111,7 +111,7 @@ Reuse matching KV prefixes across requests to reduce redundant computation and m
 
 ### Act 07 — Admission Control and Fairness
 
-Introduce bounded queues, admission policies, cancellation handling, and fair scheduling under overload.
+Introduce bounded queues, admission policies, cancellation handling, and fair scheduling under overload. Against an `8× U12` retry storm + `U9` cancellation + late `U1`/`U4`, guarded admission caps peak queue depth (**10 → 3**), rejects **6** storm retries fast, frees `U9`'s blocks immediately at token 4, cuts non-storm wait **3.1×** (**2.736 s → 0.869 s**), and halves GPU steps (**133 → 61**). Write-up: [`docs/acts/act7_admission.md`](docs/acts/act7_admission.md).
 
 ---
 
@@ -226,6 +226,7 @@ cache-me-if-you-can/
 │   │   ├── preempt_server.py    # Act 5 recompute vs CPU swap PreemptServer
 │   │   ├── prefix_cache.py      # Act 6 RadixPrefixCache (refcounts + LRU)
 │   │   ├── prefix_server.py     # Act 6 none vs radix PrefixServer
+│   │   ├── admission_server.py  # Act 7 open vs guarded AdmissionServer
 │   │   ├── kv.py                # KV bytes-per-token math
 │   │   ├── scheduler/           # later acts
 │   │   ├── kv_cache/            # later acts
@@ -246,6 +247,7 @@ cache-me-if-you-can/
 │   ├── act4_paged.py
 │   ├── act5_preempt.py
 │   ├── act6_prefix.py
+│   ├── act7_admission.py
 │   ├── serve_dashboard.py
 │   ├── export_dashboard.py
 │   └── ...
@@ -265,7 +267,8 @@ cache-me-if-you-can/
 │       ├── act3_chunked.md
 │       ├── act4_paged.md
 │       ├── act5_preempt.md
-│       └── act6_prefix.md
+│       ├── act6_prefix.md
+│       └── act7_admission.md
 │
 ├── tests/
 │   ├── test_events.py
@@ -280,6 +283,7 @@ cache-me-if-you-can/
 │   ├── test_paged_server.py
 │   ├── test_preempt_server.py
 │   ├── test_prefix_cache.py
+│   ├── test_admission_server.py
 │   └── test_app.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)

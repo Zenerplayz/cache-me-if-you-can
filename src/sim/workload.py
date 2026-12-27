@@ -4,10 +4,13 @@ from engine.request import Request
 from sim.users import (
     ACT0_PERSONAS,
     U3_BOMB_DOC_COUNT,
+    U6_PERSONA,
     U7_PERSONA,
     U8_PERSONA,
+    U9_PERSONA,
     U10_PERSONA,
     U11_PERSONA,
+    U12_PERSONA,
     build_prompt,
     build_u3_bomb_prompt,
 )
@@ -28,6 +31,10 @@ ACT5_DEFAULT_TOTAL_BLOCKS = 128
 ACT5_MAX_TOKENS = {"U1": 48, "U2": 64, "U4": 48, "U5": 48}
 ACT6_TWIN_COUNT = 4
 ACT6_DEFAULT_TOTAL_BLOCKS = 320
+ACT7_STORM_COUNT = 8
+ACT7_DEFAULT_TOTAL_BLOCKS = 256
+ACT7_MAX_QUEUE_DEPTH = 4
+ACT7_MAX_PER_USER_QUEUE = 2
 
 
 @dataclass(frozen=True)
@@ -209,3 +216,63 @@ def build_act6_workload(seed: int = 0, twins: int = ACT6_TWIN_COUNT) -> Workload
         )
     )
     return Workload(name="act6_prefix", seed=seed, requests=tuple(requests))
+
+
+def build_act7_workload(seed: int = 0, storm: int = ACT7_STORM_COUNT) -> Workload:
+    """Overload + fairness workload: U1, U6, U9 (cancels), U12 retry storm, late U1/U4."""
+    if storm < 1:
+        raise ValueError(f"storm must be >= 1, got {storm}")
+    requests = [
+        Request(
+            request_id=make_request_id(0, "U1"),
+            user_id="U1",
+            prompt=build_prompt("U1", seed),
+            max_tokens=ACT0_PERSONAS["U1"].max_tokens,
+            arrival_s=0.0,
+        ),
+        Request(
+            request_id=make_request_id(1, "U6"),
+            user_id="U6",
+            prompt=build_prompt("U6", seed),
+            max_tokens=U6_PERSONA.max_tokens,
+            arrival_s=0.05,
+        ),
+        Request(
+            request_id=make_request_id(2, "U9"),
+            user_id="U9",
+            prompt=build_prompt("U9", seed),
+            max_tokens=U9_PERSONA.max_tokens,
+            arrival_s=0.10,
+            cancel_after_tokens=4,
+        ),
+    ]
+    for i in range(storm):
+        requests.append(
+            Request(
+                request_id=make_request_id(len(requests), "U12"),
+                user_id="U12",
+                prompt=build_prompt("U12", seed, index=i),
+                max_tokens=U12_PERSONA.max_tokens,
+                arrival_s=0.15 + i * 0.04,
+            )
+        )
+    # Well-behaved users arriving behind the U12 retry storm.
+    requests.append(
+        Request(
+            request_id=make_request_id(len(requests), "U1"),
+            user_id="U1",
+            prompt=build_prompt("U1", seed + 1),
+            max_tokens=ACT0_PERSONAS["U1"].max_tokens,
+            arrival_s=0.15 + storm * 0.04 + 0.05,
+        )
+    )
+    requests.append(
+        Request(
+            request_id=make_request_id(len(requests), "U4"),
+            user_id="U4",
+            prompt=build_prompt("U4", seed),
+            max_tokens=ACT0_PERSONAS["U4"].max_tokens,
+            arrival_s=0.15 + storm * 0.04 + 0.10,
+        )
+    )
+    return Workload(name="act7_admission", seed=seed, requests=tuple(requests))

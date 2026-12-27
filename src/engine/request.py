@@ -8,6 +8,7 @@ class Request:
     prompt: str
     max_tokens: int
     arrival_s: float = 0.0
+    cancel_after_tokens: int | None = None
 
 
 @dataclass

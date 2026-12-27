@@ -192,6 +192,8 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
   emits `PREEMPT` / `SWAP_OUT` / `SWAP_IN` / `RECOMPUTE` / `RESUME` events.
 - `scripts/act6_prefix.py` — Act 6 run script; runs `none`, `radix`, or `both`,
   emits `PREFIX_HIT` / `PREFIX_EVICT` events and `shared` / `cached` block counts.
+- `scripts/act7_admission.py` — Act 7 run script; runs `open`, `guarded`, or `both`,
+  emits `REJECT` / `CANCEL` / `KV_FREE` events.
 - `src/engine/events.py` — `EventLog` used by runner and scripts.
 - `tests/test_events.py`, `tests/test_dashboard.py` — event log, payload, server, live and
   export tests.
@@ -248,5 +250,6 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 - **Act 6 (done)**: `PREFIX_HIT` / `PREFIX_EVICT` events, `shared` / `cached` telemetry
   counters, and shared prefix blocks preserved in the **KV Block Pool** grid (see
   [`docs/acts/act6_prefix.md`](acts/act6_prefix.md)).
-- **Act 7**: admission/reject reasons, bounded queue, fairness stats, side-by-side replay and
-  exported evidence dashboards per act.
+- **Act 7 (done)**: `REJECTED` (`user_rate_limit` / `queue_full` / `exceeds_kv_budget`) and
+  `CANCELLED` (`freed_blocks`) cards, events, and bounded queue behavior (see
+  [`docs/acts/act7_admission.md`](acts/act7_admission.md)).

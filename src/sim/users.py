@@ -130,8 +130,11 @@ _U7_CHECKS = [
 ]
 
 U10_PERSONA = Persona("U10", "Memory Hog", max_tokens=16, arrival_s=6.0)
+U6_PERSONA = Persona("U6", "Slow Reader", max_tokens=24, arrival_s=0.05)
 U8_PERSONA = Persona("U8", "Prefix Twin", max_tokens=24, arrival_s=0.2)
+U9_PERSONA = Persona("U9", "Rage Quitter", max_tokens=64, arrival_s=0.1)
 U11_PERSONA = Persona("U11", "Reconnector", max_tokens=24, arrival_s=0.8)
+U12_PERSONA = Persona("U12", "Retry Storm", max_tokens=24, arrival_s=0.15)
 
 _PREFIX_TWIN_QUESTIONS = [
     "Which record mentions a storm damaging the roof lantern, and when did it close?",
@@ -225,6 +228,27 @@ def _build_u11_prompt(rng: random.Random) -> str:
     )
 
 
+def _build_u6_prompt(rng: random.Random) -> str:
+    return (
+        "You are a patient tutor. Explain step by step.\n\n"
+        "User: Why does paged attention reduce GPU memory fragmentation?\n"
+        "Assistant:"
+    )
+
+
+def _build_u9_prompt(rng: random.Random) -> str:
+    return _build_u4_prompt(rng)
+
+
+def _build_u12_prompt(seed: int, index: int) -> str:
+    topic, _ = _U7_TOPICS[(seed + index) % len(_U7_TOPICS)]
+    return (
+        "You are a concise coding assistant.\n\n"
+        f"User: [Retry #{index + 1}] How can I {topic}?\n"
+        "Assistant:"
+    )
+
+
 def _build_u2_prompt(rng: random.Random) -> str:
     chapter = rng.randint(4, 9)
     story = "\n".join(
@@ -287,12 +311,14 @@ def _build_u5_prompt(rng: random.Random) -> str:
 
 
 def build_prompt(user_id: str, seed: int = 0, index: int = 0) -> str:
-    if user_id not in ACT0_PERSONAS and user_id not in ("U7", "U8", "U10", "U11"):
+    if user_id not in ACT0_PERSONAS and user_id not in ("U6", "U7", "U8", "U9", "U10", "U11", "U12"):
         raise KeyError(f"Unknown user: {user_id}")
     if user_id == "U7":
         return _build_u7_prompt(seed, index)
     if user_id == "U8":
         return _build_u8_prompt(seed, index)
+    if user_id == "U12":
+        return _build_u12_prompt(seed, index)
     rng = random.Random(seed * 1000 + int(user_id[1:]))
     builders = {
         "U1": _build_u1_prompt,
@@ -300,6 +326,8 @@ def build_prompt(user_id: str, seed: int = 0, index: int = 0) -> str:
         "U3": _build_u3_prompt,
         "U4": _build_u4_prompt,
         "U5": _build_u5_prompt,
+        "U6": _build_u6_prompt,
+        "U9": _build_u9_prompt,
         "U10": _build_u10_prompt,
         "U11": _build_u11_prompt,
     }
