@@ -6,16 +6,16 @@
   const MIB = 2 ** 20;
 
   const PERSONAS = {
-    U1: { name: "Quick Chatter", color: "#58a6ff" },
-    U2: { name: "Novelist", color: "#f778ba" },
-    U3: { name: "Prompt Bomber", color: "#ff9e64" },
-    U4: { name: "RAG Reader", color: "#a78bfa" },
-    U5: { name: "Roleplayer", color: "#e5d45c" },
-    U10: { name: "Memory Hog", color: "#ff5f6d" },
+    U1: { name: "Quick Chatter", color: "#93958f" },   // pewter
+    U2: { name: "Novelist", color: "#c46854" },        // terracotta
+    U3: { name: "Prompt Bomber", color: "#c8a258" },   // ochre
+    U4: { name: "RAG Reader", color: "#70928d" },      // verdigris
+    U5: { name: "Roleplayer", color: "#b88754" },      // burnt ochre
+    U10: { name: "Memory Hog", color: "#b85642" },     // deep terracotta
   };
   const FALLBACK_COLORS = [
-    "#4dd0e1", "#ff8a65", "#ba68c8", "#9ccc65", "#ffd54f",
-    "#f06292", "#7986cb", "#a1887f", "#4db6ac", "#ffb74d",
+    "#7a9e7e", "#c8a258", "#93958f", "#c46854", "#70928d",
+    "#b88754", "#9b898c", "#a09e95", "#8f9e7a", "#b57e68",
   ];
 
   const STATE_META = {
@@ -1058,7 +1058,7 @@
         const h = Math.max(1.2, (g / scaleMax) * (H - 2));
         const x = i * bw;
         const w = Math.max(0.8, bw - Math.min(1.2, bw * 0.25));
-        const fill = g > slow ? "#d29922" : "#3fb950";
+        const fill = g > slow ? "#c8a258" : "#7a9e7e";
         return `<rect x="${x.toFixed(2)}" y="${(H - h).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="${fill}">` +
           `<title>gap #${offset + i + 1}: ${(g * 1000).toFixed(1)} ms</title></rect>`;
       }).join("");
@@ -1236,8 +1236,8 @@
 
     parts.push(
       `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
-      `<rect width="6" height="6" fill="#0d141b"></rect>` +
-      `<line x1="0" y1="0" x2="0" y2="6" stroke="#5a6b7c" stroke-width="2.2"></line>` +
+      `<rect width="6" height="6" fill="#121210"></rect>` +
+      `<line x1="0" y1="0" x2="0" y2="6" stroke="#52534e" stroke-width="2"></line>` +
       `</pattern></defs>`,
     );
 
@@ -1452,7 +1452,7 @@
       else {
         const mx = Math.max(...vals);
         const mn = Math.min(...vals);
-        drawChart(c.svg, [{ vals, color: "#6cb6ff" }], Math.max(mx * 1.08, 0.001));
+        drawChart(c.svg, [{ vals, color: "#c8a258" }], Math.max(mx * 1.08, 0.001));
         setText(c.head, `${vals[vals.length - 1].toFixed(1)} ms`);
         setText(c.footL, `min ${mn.toFixed(1)} ms`);
         setText(c.footR, `max ${mx.toFixed(1)} ms`);
@@ -1464,7 +1464,7 @@
       if (!vals.length) setChartEmpty(c, emptyMsg);
       else {
         const mx = Math.max(...vals);
-        drawChart(c.svg, [{ vals, color: "#3fb950" }], Math.max(mx * 1.1, 1));
+        drawChart(c.svg, [{ vals, color: "#7a9e7e" }], Math.max(mx * 1.1, 1));
         setText(c.head, `${vals[vals.length - 1]}`);
         setText(c.footL, `peak ${mx}`);
         setText(c.footR, "requests / tick");
@@ -1476,7 +1476,7 @@
       if (!vals.length) setChartEmpty(c, emptyMsg);
       else {
         const mx = Math.max(...vals);
-        drawChart(c.svg, [{ vals, color: "#9aa8b6" }], Math.max(mx * 1.15, 1));
+        drawChart(c.svg, [{ vals, color: "#93958f" }], Math.max(mx * 1.15, 1));
         setText(c.head, `${vals[vals.length - 1]}`);
         setText(c.footL, `peak ${mx}`);
         setText(c.footR, "waiting to start");
@@ -1488,7 +1488,7 @@
       if (!vals.length) setChartEmpty(c, emptyMsg);
       else {
         const mx = Math.max(...vals);
-        drawChart(c.svg, [{ vals, color: "#e5d45c" }], Math.max(mx * 1.08, 0.5));
+        drawChart(c.svg, [{ vals, color: "#b88754" }], Math.max(mx * 1.08, 0.5));
         setText(c.head, `${vals[vals.length - 1].toFixed(1)} tok/s`);
         setText(c.footL, `peak ${mx.toFixed(1)} tok/s`);
         setText(c.footR, "rolling 1 s window");
@@ -1513,7 +1513,7 @@
         if (oom) scaleMax = Math.max(scaleMax, oomRes * 1.08);
         drawChart(
           c.svg,
-          [{ vals: res, color: "#8b7bd8" }, { vals: alloc, color: "#4c9be8" }],
+          [{ vals: res, color: "#9e7e67" }, { vals: alloc, color: "#c8a258" }],
           scaleMax,
         );
         const W = 160;
@@ -1555,7 +1555,7 @@
         const total = kt[kt.length - 1].kv.total;
         const mx = Math.max(...vals);
         const last = vals[vals.length - 1];
-        drawChart(c.svg, [{ vals, color: "#56d4dd" }], Math.max(total, mx, 1));
+        drawChart(c.svg, [{ vals, color: "#70928d" }], Math.max(total, mx, 1));
         setText(c.head, `${last}/${total}`);
         setText(c.footL, `${total > 0 ? ((last / total) * 100).toFixed(0) : 0}% used`);
         setText(c.footR, `peak ${mx} blocks`);
