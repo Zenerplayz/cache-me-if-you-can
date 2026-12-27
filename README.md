@@ -173,6 +173,11 @@ The objective is to understand not just whether an optimization works, but why i
 Engine runs emit `events.jsonl` and `telemetry.jsonl` into `runs/actN/`. The dashboard folds that single event log into every view, so the HUD, user cards, timeline, step waterfall, telemetry charts, event stream, and inspector cannot disagree.
 
 ```powershell
+# Interactive "Break It Yourself" launcher (menu or direct flags)
+.\.venv\Scripts\python.exe app.py
+.\.venv\Scripts\python.exe app.py --act 4 --mode paged --block-size 16 --total-blocks 512 --dashboard
+.\.venv\Scripts\python.exe app.py --replay runs\act5\swap
+
 # replay a recorded run with playback controls (opens the browser)
 .\.venv\Scripts\python.exe scripts\serve_dashboard.py --run-dir runs\act0
 
@@ -269,10 +274,11 @@ cache-me-if-you-can/
 │   ├── test_chunked_server.py
 │   ├── test_kv_pool.py
 │   ├── test_paged_server.py
-│   └── test_preempt_server.py
+│   ├── test_preempt_server.py
+│   └── test_app.py
 │
 ├── runs/                        # gitignored experiment artifacts (logs, events, metrics)
-├── app.py
+├── app.py                       # interactive CLI launcher (run presets or replay)
 ├── PROJECT.md
 ├── README.md
 └── LICENSE

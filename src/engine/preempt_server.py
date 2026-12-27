@@ -235,6 +235,7 @@ class PreemptServer:
 
         if self.mode == "swap":
             t0 = time.perf_counter()
+            freed_ids = list(self.pool.tables[rid].blocks)
             k_cpu, v_cpu, num_tokens, freed = self.pool.swap_out(rid)
             if self._cuda:
                 torch.cuda.synchronize(self.device)
@@ -274,10 +275,12 @@ class PreemptServer:
                     "remaining": 0,
                     "used": self.pool.used_blocks,
                     "total": self.pool.total_blocks,
+                    "freed_ids": freed_ids,
                 },
                 t=now_t,
             )
         else:
+            freed_ids = list(self.pool.tables[rid].blocks)
             freed = self.pool.free(rid)
             self._preempted.append(
                 _Preempted(
@@ -303,6 +306,7 @@ class PreemptServer:
                     "remaining": 0,
                     "used": self.pool.used_blocks,
                     "total": self.pool.total_blocks,
+                    "freed_ids": freed_ids,
                 },
                 t=now_t,
             )
@@ -339,6 +343,7 @@ class PreemptServer:
                     "blocks": new_blocks,
                     "used": self.pool.used_blocks,
                     "total": self.pool.total_blocks,
+                    "block_ids": list(table.blocks),
                 },
                 t=now_t,
             )
@@ -361,6 +366,7 @@ class PreemptServer:
                     "blocks": new_blocks,
                     "used": self.pool.used_blocks,
                     "total": self.pool.total_blocks,
+                    "block_ids": list(table.blocks),
                 },
                 t=now_t,
             )
@@ -495,6 +501,7 @@ class PreemptServer:
                 "blocks": new_blocks,
                 "used": self.pool.used_blocks,
                 "total": self.pool.total_blocks,
+                "block_ids": list(table.blocks),
             },
             t=time.perf_counter() - self._event_base,
         )
@@ -579,6 +586,7 @@ class PreemptServer:
                 self.pool.write_token(rid, pos, outputs.cache)
                 del outputs, req_cache
                 if new_blocks > 0:
+                    new_ids = self.pool.tables[rid].blocks[-new_blocks:]
                     self._emit(
                         "KV_ALLOC",
                         row.request,
@@ -586,6 +594,7 @@ class PreemptServer:
                             "blocks": new_blocks,
                             "used": self.pool.used_blocks,
                             "total": self.pool.total_blocks,
+                            "block_ids": list(new_ids),
                         },
                         t=time.perf_counter() - self._event_base,
                     )
@@ -641,6 +650,8 @@ class PreemptServer:
             else None
         )
         text = self.tokenizer.decode(generated, skip_special_tokens=True)
+        table = self.pool.tables.get(request.request_id)
+        freed_ids = list(table.blocks) if table is not None else []
         freed = self.pool.free(request.request_id)
         if freed > 0:
             self._emit(
@@ -651,6 +662,7 @@ class PreemptServer:
                     "remaining": 0,
                     "used": self.pool.used_blocks,
                     "total": self.pool.total_blocks,
+                    "freed_ids": freed_ids,
                 },
                 t=finished_at - self._event_base,
             )

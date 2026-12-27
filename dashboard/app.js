@@ -69,6 +69,7 @@
     evSig: null,
     chartSig: null,
     filterSig: null,
+    kvSig: null,
   };
 
   // Raw data (sorted views over the ingested events and ticks).
@@ -92,6 +93,8 @@
     epoch: 0,
     vram: null,
     kv: null,
+    kvMap: [],
+    kvTotal: 0,
     preemptions: 0,
     oom: null,
     recovery: null,
@@ -244,6 +247,8 @@
     S.epoch += 1;
     S.vram = null;
     S.kv = null;
+    S.kvMap = [];
+    S.kvTotal = 0;
     S.preemptions = 0;
     S.oom = null;
     S.recovery = null;
@@ -501,7 +506,18 @@
         return;
       case "KV_ALLOC": {
         const req = ev.request_id ? getReq(ev) : null;
-        if (req && Number.isFinite(d.blocks)) req.blocks = d.blocks;
+        if (Number.isFinite(d.total) && d.total > S.kvTotal) {
+          while (S.kvMap.length < d.total) S.kvMap.push(null);
+          S.kvTotal = d.total;
+        }
+        if (Array.isArray(d.block_ids)) {
+          for (const bid of d.block_ids) {
+            if (bid >= 0 && bid < S.kvMap.length) {
+              S.kvMap[bid] = { requestId: ev.request_id || "", userId: ev.user_id || "?" };
+            }
+          }
+        }
+        if (req && Number.isFinite(d.blocks)) req.blocks = (req.blocks || 0) + d.blocks;
         if (Number.isFinite(d.used) && Number.isFinite(d.total)) {
           S.kv = {
             used: d.used,
@@ -514,6 +530,11 @@
       }
       case "KV_FREE": {
         const req = ev.request_id ? getReq(ev) : null;
+        if (Array.isArray(d.freed_ids)) {
+          for (const bid of d.freed_ids) {
+            if (bid >= 0 && bid < S.kvMap.length) S.kvMap[bid] = null;
+          }
+        }
         if (req) req.blocks = Number.isFinite(d.remaining) ? d.remaining : 0;
         if (Number.isFinite(d.used) && Number.isFinite(d.total)) {
           S.kv = {
@@ -1343,6 +1364,50 @@
     return meta ? meta.label : state;
   }
 
+  function renderKvPool() {
+    if (!el.panelKvpool) return;
+    if (!S.kv || !Number.isFinite(S.kv.total) || S.kv.total <= 0) {
+      el.panelKvpool.hidden = true;
+      return;
+    }
+    el.panelKvpool.hidden = false;
+    const sig = `${S.epoch}:${S.cursor}:${store.pinned || ""}:${S.kv.used}/${S.kv.total}`;
+    if (cache.kvSig === sig) return;
+    cache.kvSig = sig;
+
+    const total = S.kv.total;
+    const used = S.kv.used || 0;
+    setText(el.kvpoolHint, `${used}/${total} blocks occupied · ${total - used} free`);
+
+    const owners = new Map();
+    const cells = [];
+    for (let i = 0; i < total; i++) {
+      const owner = S.kvMap[i];
+      if (owner) {
+        const per = persona(owner.userId);
+        owners.set(owner.userId, (owners.get(owner.userId) || 0) + 1);
+        const pinned = store.pinned === owner.userId ? " pinned" : "";
+        cells.push(
+          `<div class="kv-blk used${pinned}" data-user="${esc(owner.userId)}" ` +
+          `style="--id-color:${per.color}" title="Block #${i} · ${esc(owner.userId)} (${esc(owner.requestId)})"></div>`,
+        );
+      } else {
+        cells.push(`<div class="kv-blk" title="Block #${i} · free"></div>`);
+      }
+    }
+    el.kvpoolGrid.innerHTML = cells.join("");
+
+    const lg = [];
+    for (const [uid, cnt] of owners) {
+      const per = persona(uid);
+      lg.push(
+        `<span class="kvpool-lg-item"><span class="kvpool-lg-swatch" style="background:${per.color}"></span>${esc(uid)} (${cnt})</span>`,
+      );
+    }
+    lg.push(`<span class="kvpool-lg-item"><span class="kvpool-lg-swatch" style="background:#1b1b18"></span>free (${total - used})</span>`);
+    el.kvpoolLegend.innerHTML = lg.join("");
+  }
+
   // ---------- waterfall ----------
 
   function renderWaterfall(visTk) {
@@ -1676,6 +1741,7 @@
     renderUsers(clock);
     renderInspector(clock, visEv);
     renderTimeline(clock);
+    renderKvPool();
     renderWaterfall(visTk);
     renderCharts(visTk);
     renderEventStream(visEv);
@@ -1755,6 +1821,14 @@
       if (uid) togglePin(uid);
       if (row.blur) row.blur();
     });
+    if (el.kvpoolGrid) {
+      el.kvpoolGrid.addEventListener("click", (e) => {
+        const cell = e.target && e.target.closest ? e.target.closest(".kv-blk.used") : null;
+        if (!cell) return;
+        const uid = cell.getAttribute("data-user");
+        if (uid) togglePin(uid);
+      });
+    }
     document.addEventListener("keydown", (e) => {
       if (store.mode !== "replay" || e.defaultPrevented) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1904,8 +1978,9 @@
       "hud-vram", "hud-vram-note", "hud-vram-alloc", "hud-vram-reserved", "hud-tps", "users-grid",
       "insp-hint", "insp-empty", "insp-body", "insp-dot", "insp-name", "insp-sub", "insp-state",
       "insp-state-icon", "insp-state-text", "insp-metrics", "insp-prompt", "insp-output",
-      "insp-out-note", "insp-gaps", "insp-events", "timeline", "waterfall", "telemetry",
-      "filter-type", "filter-user", "follow-tail", "event-list",
+      "insp-out-note", "insp-gaps", "insp-events", "timeline", "panel-kvpool", "kvpool-hint",
+      "kvpool-legend", "kvpool-grid", "waterfall", "telemetry", "filter-type", "filter-user",
+      "follow-tail", "event-list",
     ];
     for (const id of ids) {
       el[id.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())] = $(id);

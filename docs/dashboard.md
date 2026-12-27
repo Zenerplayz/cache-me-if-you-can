@@ -235,9 +235,10 @@ src/dashboard/server.py (stdlib ThreadingHTTPServer, zero deps)
 - **Act 3 (done)**: `PREFILL_CHUNK` segments on the timeline and header meta `chunk 256 tok` /
   `full prefill` so the interleaved 256-token prefill chunks and steady green decode ticks
   are directly visible (see [`docs/acts/act3_chunked.md`](acts/act3_chunked.md)).
-- **Act 4 (done)**: live HUD **KV pool** meter (`used/total` blocks and %), **KV blocks used**
-  telemetry sparkline, `KV_ALLOC` / `KV_FREE` event stream badges, and header meta
-  `paged KV (B=16, 512 blk)` / `contiguous padded KV` (see
+- **Act 4 (done)**: live HUD **KV pool** meter (`used/total` blocks and %), **KV Block Pool**
+  physical block matrix (colored per owner, free blocks in dark charcoal, click-to-pin),
+  **KV blocks used** telemetry sparkline, `KV_ALLOC` / `KV_FREE` event stream badges, and
+  header meta `paged KV (B=16, 512 blk)` / `contiguous padded KV` (see
   [`docs/acts/act4_paged.md`](acts/act4_paged.md)).
 - **Act 5 (done)**: `SWAPPED` / `RECOMPUTE` states, live HUD **PREEMPTED** counter,
   `PREEMPT` / `SWAP_OUT` / `SWAP_IN` / `RECOMPUTE` / `RESUME` events, and header meta

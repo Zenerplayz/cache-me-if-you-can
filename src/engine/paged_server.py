@@ -329,7 +329,7 @@ class PagedServer:
                     "blocks": new_blocks,
                     "used": self.pool.used_blocks,
                     "total": self.pool.total_blocks,
-                    "block_table": list(table.blocks[:16]),
+                    "block_ids": list(table.blocks),
                 },
                 t=time.perf_counter() - self._event_base,
             )
@@ -513,6 +513,7 @@ class PagedServer:
                 pool.write_token(rid, pos, outputs.cache)
                 del outputs, req_cache
                 if new_blocks > 0:
+                    new_ids = pool.tables[rid].blocks[-new_blocks:]
                     self._emit(
                         "KV_ALLOC",
                         row.request,
@@ -520,6 +521,7 @@ class PagedServer:
                             "blocks": new_blocks,
                             "used": pool.used_blocks,
                             "total": pool.total_blocks,
+                            "block_ids": list(new_ids),
                         },
                         t=time.perf_counter() - self._event_base,
                     )
@@ -577,6 +579,8 @@ class PagedServer:
         text = self.tokenizer.decode(generated, skip_special_tokens=True)
 
         if self.pool is not None:
+            table = self.pool.tables.get(request.request_id)
+            freed_ids = list(table.blocks) if table is not None else []
             freed = self.pool.free(request.request_id)
             if freed > 0:
                 self._emit(
@@ -587,6 +591,7 @@ class PagedServer:
                         "remaining": 0,
                         "used": self.pool.used_blocks,
                         "total": self.pool.total_blocks,
+                        "freed_ids": freed_ids,
                     },
                     t=finished_at - self._event_base,
                 )
