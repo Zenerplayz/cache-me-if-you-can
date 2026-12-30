@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from dashboard.server import ASSETS_DIR, STATIC_DIR, build_replay_payload
+from dashboard.server import ASSETS_DIR, CHARACTER_NAMES, CHARACTERS_DIR, STATIC_DIR, build_replay_payload
 
 
 def render_export_html(payload: dict) -> str:
@@ -26,9 +26,17 @@ def render_export_html(payload: dict) -> str:
     if logo_path.exists():
         b64 = base64.b64encode(logo_path.read_bytes()).decode("ascii")
         html = html.replace('src="logo.png"', f'src="data:image/png;base64,{b64}"')
+    sprites = {}
+    for name in CHARACTER_NAMES:
+        p = CHARACTERS_DIR / f"{name}.png"
+        if p.exists():
+            b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+            sprites[name] = f"data:image/png;base64,{b64}"
+    sprites_json = json.dumps(sprites)
     html = html.replace(
         script_tag,
-        "<script>window.__DASHBOARD_DATA__ = " + data_json + ";</script>\n"
+        "<script>window.__DASHBOARD_DATA__ = " + data_json + ";"
+        "window.__CHAR_SPRITES__ = " + sprites_json + ";</script>\n"
         "<script>\n" + js + "\n</script>",
     )
     return html

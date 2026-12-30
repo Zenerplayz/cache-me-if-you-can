@@ -99,9 +99,20 @@
     <section class="panel panel-users" aria-label="Users">
       <div class="panel-head">
         <h2>Users</h2>
-        <span class="hint">click a card to pin · exact state per request</span>
+        <span class="hint">click to pin · exact state per request</span>
+        <div class="users-view-toggle" id="users-view-toggle">
+          <button class="btn btn-sm active" data-view="stage" type="button">Stage</button>
+          <button class="btn btn-sm" data-view="grid" type="button">Grid</button>
+        </div>
       </div>
-      <div id="users-grid" class="users-grid">
+      <div id="users-stage-wrap" class="users-stage-wrap">
+        <div id="users-stage" class="users-stage">
+          <div class="empty">Waiting for requests…</div>
+        </div>
+        <div id="users-dock-head" class="users-dock-head" hidden>Completed / Exited</div>
+        <div id="users-dock" class="users-dock" hidden></div>
+      </div>
+      <div id="users-grid" class="users-grid" hidden>
         <div class="empty">Waiting for requests…</div>
       </div>
     </section>

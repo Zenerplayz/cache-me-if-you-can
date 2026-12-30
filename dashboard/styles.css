@@ -312,6 +312,88 @@ body {
 
 .empty { color: var(--faint); font-size: 11.5px; padding: 14px 4px; font-family: var(--mono); }
 
+/* ---------- users stage (character sprites) ---------- */
+
+.users-view-toggle { margin-left: auto; display: inline-flex; gap: 3px; }
+.users-view-toggle .btn.active { border-color: var(--accent); color: var(--accent); background: var(--well); }
+
+.users-stage-wrap { display: flex; flex-direction: column; gap: 8px; }
+.users-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: 6px;
+}
+.stage-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--id-color, var(--border-hi));
+  padding: 7px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 100ms ease, background 100ms ease;
+}
+.stage-card:hover { border-color: var(--border-hi); background: #20201c; }
+.stage-card.pinned { border-color: var(--accent); background: #21201b; }
+.stage-card.state-failed { border-color: var(--state-failed); border-top-color: var(--state-failed); }
+.stage-card.state-queued { border-style: dashed; border-top-style: solid; }
+.stage-sprite {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  display: block;
+  background: var(--panel-2);
+}
+.stage-card.state-decode .stage-sprite { animation: char-bob 0.9s ease-in-out infinite; }
+.stage-meta { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 4px; }
+.stage-name { font-weight: 700; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-line { font-family: var(--mono); font-size: 9.5px; color: var(--muted); width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-card .bar { width: 100%; }
+
+.users-dock-head {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+  border-top: 1px solid var(--border-soft);
+  padding-top: 6px;
+}
+.users-dock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 110px;
+  overflow-y: auto;
+}
+.dock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px 2px 3px;
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--id-color, var(--border-hi));
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dock-pill:hover { border-color: var(--border-hi); color: var(--text); }
+.dock-pill.pinned { border-color: var(--accent); color: var(--text); }
+.dock-pill.state-cancelled, .dock-pill.state-rejected { border-left-color: var(--state-cancelled); }
+.dock-pill img { width: 20px; height: 20px; object-fit: contain; display: block; }
+.dock-pill b { color: var(--text); font-weight: 600; }
+
+@keyframes char-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
 /* ---------- users ---------- */
 
 .users-grid {

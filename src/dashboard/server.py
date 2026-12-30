@@ -7,6 +7,11 @@ from urllib.parse import parse_qs, urlparse
 
 STATIC_DIR = Path(__file__).resolve().parents[2] / "dashboard"
 ASSETS_DIR = Path(__file__).resolve().parents[2] / "assets"
+CHARACTERS_DIR = ASSETS_DIR / "characters"
+CHARACTER_NAMES = (
+    "queued", "prefill", "decode", "swapped",
+    "finished", "cancelled", "rejected", "failed",
+)
 
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -14,6 +19,10 @@ STATIC_FILES = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/logo.png": (ASSETS_DIR / "logo.png", "image/png"),
+    **{
+        f"/characters/{name}.png": (CHARACTERS_DIR / f"{name}.png", "image/png")
+        for name in CHARACTER_NAMES
+    },
 }
 
 

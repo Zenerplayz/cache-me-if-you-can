@@ -70,6 +70,7 @@
     chartSig: null,
     filterSig: null,
     kvSig: null,
+    stageSig: null,
   };
 
   // Raw data (sorted views over the ingested events and ticks).
@@ -113,6 +114,7 @@
     follow: true,
     cards: new Map(),
     live: null,
+    usersView: "stage",
   };
 
   // ---------- small helpers ----------
@@ -999,20 +1001,104 @@
     setText(card.kvText, v.kvText);
   }
 
+  const CHAR_STATE_FILE = {
+    QUEUED: "queued",
+    PREFILL: "prefill",
+    DECODE: "decode",
+    PREEMPTED_SWAPPED: "swapped",
+    PREEMPTED_RECOMPUTE: "swapped",
+    FINISHED: "finished",
+    CANCELLED: "cancelled",
+    REJECTED: "rejected",
+    FAILED: "failed",
+  };
+
+  function charSrc(state) {
+    const name = CHAR_STATE_FILE[state] || "queued";
+    if (window.__CHAR_SPRITES__ && window.__CHAR_SPRITES__[name]) {
+      return window.__CHAR_SPRITES__[name];
+    }
+    return `/characters/${name}.png`;
+  }
+
   function renderUsers(clock) {
-    const liveIds = new Set();
+    const stageMode = store.usersView !== "grid";
+    if (el.usersStageWrap) el.usersStageWrap.hidden = !stageMode;
+    if (el.usersGrid) el.usersGrid.hidden = stageMode;
+
+    if (!stageMode) {
+      const liveIds = new Set();
+      for (const id of S.order) {
+        const req = S.requests.get(id);
+        if (!req) continue;
+        liveIds.add(id);
+        const card = ensureCard(req);
+        if (card.el.hidden) card.el.hidden = false;
+        updateCard(card, req, clock);
+      }
+      for (const [id, card] of store.cards) {
+        if (!liveIds.has(id) && !card.el.hidden) card.el.hidden = true;
+      }
+      if (el.usersEmpty) el.usersEmpty.hidden = S.order.length > 0;
+      return;
+    }
+
+    // Active Stage: all live requests + FAILED (always visible, zero scroll!)
+    // Dock: FINISHED, CANCELLED, REJECTED as compact 20px-avatar pills.
+    const active = [];
+    const exited = [];
     for (const id of S.order) {
       const req = S.requests.get(id);
       if (!req) continue;
-      liveIds.add(id);
-      const card = ensureCard(req);
-      if (card.el.hidden) card.el.hidden = false;
-      updateCard(card, req, clock);
+      if (req.state === "FINISHED" || req.state === "CANCELLED" || req.state === "REJECTED") {
+        exited.push(req);
+      } else {
+        active.push(req);
+      }
     }
-    for (const [id, card] of store.cards) {
-      if (!liveIds.has(id) && !card.el.hidden) card.el.hidden = true;
+
+    if (!active.length && !exited.length) {
+      el.usersStage.innerHTML = `<div class="empty">Waiting for requests…</div>`;
+      el.usersDockHead.hidden = true;
+      el.usersDock.hidden = true;
+      return;
     }
-    if (el.usersEmpty) el.usersEmpty.hidden = S.order.length > 0;
+
+    const activeHtml = active.map((req) => {
+      const per = persona(req.userId, req.userName);
+      const st = STATE_META[req.state] || STATE_META.QUEUED;
+      const pinned = store.pinned === req.userId ? " pinned" : "";
+      const v = cardView(req, clock);
+      const barCls = v.indet ? "bar-fill indeterminate" : "bar-fill";
+      const bw = v.indet ? 100 : clampPct(v.progress);
+      return `<article class="stage-card state-${st.cls}${pinned}" data-user="${esc(req.userId)}" style="--id-color:${per.color}">` +
+        `<img class="stage-sprite" src="${charSrc(req.state)}" alt="${esc(st.label)}">` +
+        `<div class="stage-meta"><span class="stage-name">${esc(per.name)}</span>` +
+        `<span class="state-badge ${st.cls}">${esc(st.label)}</span></div>` +
+        `<div class="bar"><div class="${barCls}" style="width:${bw.toFixed(1)}%"></div></div>` +
+        `<div class="stage-line">${esc(v.label)}${req.blocks != null ? ` · ${req.blocks} blk` : ""}</div>` +
+        `</article>`;
+    }).join("");
+    const dockHtml = exited.map((req) => {
+      const per = persona(req.userId, req.userName);
+      const st = STATE_META[req.state] || STATE_META.FINISHED;
+      const pinned = store.pinned === req.userId ? " pinned" : "";
+      const detail = req.state === "REJECTED"
+        ? (req.rejectReason || "rejected")
+        : `${req.outputTokens} tok`;
+      return `<button class="dock-pill state-${st.cls}${pinned}" type="button" data-user="${esc(req.userId)}" style="--id-color:${per.color}" title="${esc(req.requestId)} · ${esc(st.label)} · ${esc(detail)}">` +
+        `<img src="${charSrc(req.state)}" alt="">` +
+        `<b>${esc(req.userId)}</b> ${esc(detail)}</button>`;
+    }).join("");
+    const nextSig = activeHtml + "||" + dockHtml;
+    if (cache.stageSig === nextSig) return;
+    cache.stageSig = nextSig;
+
+    el.usersStage.innerHTML = activeHtml || `<div class="empty">All requests finished — click any pill below to inspect.</div>`;
+    el.usersDockHead.hidden = exited.length === 0;
+    el.usersDock.hidden = exited.length === 0;
+    setText(el.usersDockHead, `Completed / Exited (${exited.length})`);
+    if (exited.length) el.usersDock.innerHTML = dockHtml;
   }
 
   // ---------- inspector ----------
@@ -1832,6 +1918,24 @@
       if (uid) togglePin(uid);
       if (row.blur) row.blur();
     });
+    if (el.usersViewToggle) {
+      el.usersViewToggle.addEventListener("click", (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest("button[data-view]") : null;
+        if (!btn) return;
+        store.usersView = btn.getAttribute("data-view") || "stage";
+        for (const b of el.usersViewToggle.querySelectorAll("button[data-view]")) {
+          b.classList.toggle("active", b === btn);
+        }
+      });
+    }
+    if (el.usersStageWrap) {
+      el.usersStageWrap.addEventListener("click", (e) => {
+        const target = e.target && e.target.closest ? e.target.closest("[data-user]") : null;
+        if (!target) return;
+        const uid = target.getAttribute("data-user");
+        if (uid) togglePin(uid);
+      });
+    }
     if (el.kvpoolGrid) {
       el.kvpoolGrid.addEventListener("click", (e) => {
         const cell = e.target && e.target.closest ? e.target.closest(".kv-blk.used") : null;
@@ -2038,7 +2142,8 @@
       "inject-bar", "inject-status",
       "speed-select", "scrub", "hud-active", "hud-active-note", "hud-queued", "hud-queued-note",
       "hud-preempted", "hud-done", "hud-done-note", "hud-kv", "hud-kv-note", "hud-kv-bar",
-      "hud-vram", "hud-vram-note", "hud-vram-alloc", "hud-vram-reserved", "hud-tps", "users-grid",
+      "hud-vram", "hud-vram-note", "hud-vram-alloc", "hud-vram-reserved", "hud-tps",
+      "users-view-toggle", "users-stage-wrap", "users-stage", "users-dock-head", "users-dock", "users-grid",
       "insp-hint", "insp-empty", "insp-body", "insp-dot", "insp-name", "insp-sub", "insp-state",
       "insp-state-icon", "insp-state-text", "insp-metrics", "insp-prompt", "insp-output",
       "insp-out-note", "insp-gaps", "insp-events", "timeline", "panel-kvpool", "kvpool-hint",
