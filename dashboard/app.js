@@ -115,7 +115,9 @@
     cards: new Map(),
     live: null,
     usersView: "stage",
+    stageZoom: 1,
   };
+  const ZOOM_STEPS = [0.35, 0.5, 0.65, 0.8, 1.0, 1.25];
 
   // ---------- small helpers ----------
 
@@ -1942,7 +1944,28 @@
         for (const b of el.usersViewToggle.querySelectorAll("button[data-view]")) {
           b.classList.toggle("active", b === btn);
         }
+        if (el.zoomControls) el.zoomControls.hidden = store.usersView === "grid";
       });
+    }
+    const applyZoom = (z) => {
+      store.stageZoom = z;
+      if (el.usersStage) el.usersStage.style.setProperty("--stage-zoom", String(z));
+      if (el.zoomLabel) el.zoomLabel.textContent = `${Math.round(z * 100)}%`;
+    };
+    if (el.btnZoomOut) {
+      el.btnZoomOut.addEventListener("click", () => {
+        const idx = ZOOM_STEPS.findIndex((s) => s >= store.stageZoom - 1e-6);
+        applyZoom(ZOOM_STEPS[Math.max(0, (idx === -1 ? ZOOM_STEPS.length - 1 : idx) - 1)]);
+      });
+    }
+    if (el.btnZoomIn) {
+      el.btnZoomIn.addEventListener("click", () => {
+        const idx = ZOOM_STEPS.findIndex((s) => s >= store.stageZoom - 1e-6);
+        applyZoom(ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, (idx === -1 ? 0 : idx) + 1)]);
+      });
+    }
+    if (el.btnZoomReset) {
+      el.btnZoomReset.addEventListener("click", () => applyZoom(1.0));
     }
     if (el.usersStageWrap) {
       el.usersStageWrap.addEventListener("click", (e) => {
@@ -2159,7 +2182,8 @@
       "speed-select", "scrub", "hud-active", "hud-active-note", "hud-queued", "hud-queued-note",
       "hud-preempted", "hud-done", "hud-done-note", "hud-kv", "hud-kv-note", "hud-kv-bar",
       "hud-vram", "hud-vram-note", "hud-vram-alloc", "hud-vram-reserved", "hud-tps",
-      "users-view-toggle", "users-stage-wrap", "users-stage", "users-dock-head", "users-dock", "users-grid",
+      "users-view-toggle", "zoom-controls", "btn-zoom-out", "zoom-label", "btn-zoom-in",
+      "btn-zoom-reset", "users-stage-wrap", "users-stage", "users-dock-head", "users-dock", "users-grid",
       "insp-hint", "insp-empty", "insp-body", "insp-dot", "insp-name", "insp-sub", "insp-state",
       "insp-state-icon", "insp-state-text", "insp-metrics", "insp-prompt", "insp-output",
       "insp-out-note", "insp-gaps", "insp-events", "timeline", "panel-kvpool", "kvpool-hint",

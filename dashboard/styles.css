@@ -314,14 +314,17 @@ body {
 
 /* ---------- users stage (character sprites) ---------- */
 
-.users-view-toggle { margin-left: auto; display: inline-flex; gap: 3px; }
+.users-view-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
 .users-view-toggle .btn.active { border-color: var(--accent); color: var(--accent); background: var(--well); }
+.zoom-controls { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; padding-right: 6px; border-right: 1px solid var(--border); }
+.zoom-label { font-family: var(--mono); font-size: 10px; color: var(--muted); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 
 .users-stage-wrap { display: flex; flex-direction: column; gap: 8px; }
 .users-stage {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
   gap: 6px;
+  zoom: var(--stage-zoom, 1);
 }
 .stage-card {
   background: var(--panel-2);
