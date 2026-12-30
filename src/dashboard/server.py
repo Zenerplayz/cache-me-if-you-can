@@ -102,6 +102,24 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._send(500, {"error": str(exc)}, "application/json")
 
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/inject":
+            self._send(404, {"error": "not found", "path": parsed.path}, "application/json")
+            return
+        cb = self.server.on_inject
+        if cb is None:
+            self._send(404, {"error": "live injection not enabled"}, "application/json")
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            body = json.loads(raw.decode("utf-8"))
+            result = cb(body)
+            self._send(200, result, "application/json")
+        except Exception as exc:
+            self._send(400, {"error": str(exc)}, "application/json")
+
     def _handle_static(self, name: str | Path, content_type: str) -> None:
         path = name if isinstance(name, Path) else self.server.static_dir / name
         self._send(200, path.read_bytes(), content_type)
@@ -120,6 +138,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         snap = emitter.snapshot(after_event=after_event, after_tick=after_tick)
         snap["mode"] = "live"
         snap["meta"] = self.server.meta
+        snap["inject_enabled"] = self.server.on_inject is not None
         self._send(200, snap, "application/json")
 
     def _handle_run(self) -> None:
@@ -139,6 +158,7 @@ def _make_server(host: str, port: int, static_dir: str | Path) -> ThreadingHTTPS
     httpd.emitter = None
     httpd.meta = {}
     httpd.replay_payload = None
+    httpd.on_inject = None
     return httpd
 
 
@@ -161,10 +181,12 @@ def start_live_server(
     open_browser: bool = False,
     host: str = "127.0.0.1",
     static_dir: str | Path | None = None,
+    on_inject=None,
 ):
     httpd = _make_server(host, port, static_dir or STATIC_DIR)
     httpd.emitter = emitter
     httpd.meta = meta or {}
+    httpd.on_inject = on_inject
     url = f"http://{host}:{httpd.server_address[1]}/"
     _serve_in_thread(httpd, url, open_browser)
     return httpd, url

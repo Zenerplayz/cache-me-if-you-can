@@ -429,7 +429,7 @@ class UnifiedServer:
 
     # ---------- main loop ----------
 
-    def run(self, requests: list[Request], on_result=None) -> None:
+    def run(self, requests: list[Request], on_result=None, live_queue=None, stop_event=None) -> None:
         if self._cuda:
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
@@ -455,6 +455,16 @@ class UnifiedServer:
         self.max_prefill_step_ms = 0.0
 
         while True:
+            if stop_event is not None and stop_event.is_set():
+                break
+            if live_queue is not None:
+                while not live_queue.empty():
+                    try:
+                        pending.append(live_queue.get_nowait())
+                    except Exception:
+                        break
+                pending.sort(key=lambda r: r.arrival_s)
+
             while pending and pending[0].arrival_s <= self._clock():
                 self._enqueue_arrival(pending.pop(0))
 
@@ -488,10 +498,18 @@ class UnifiedServer:
                 continue
 
             if not self._rows and not self._queue and not self._swapped and not pending:
-                break
+                if live_queue is None:
+                    break
+                time.sleep(0.05)
+                continue
             if not self._rows:
                 if pending:
-                    self._sleep_until(pending[0].arrival_s)
+                    if live_queue is not None:
+                        time.sleep(min(0.05, max(0.0, pending[0].arrival_s - self._clock())))
+                    else:
+                        self._sleep_until(pending[0].arrival_s)
+                elif live_queue is not None:
+                    time.sleep(0.05)
                 continue
             for done in self._decode_tick():
                 self._deliver(done, on_result)

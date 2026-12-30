@@ -35,6 +35,18 @@
     </div>
   </header>
 
+  <section class="inject-bar" id="inject-bar" aria-label="Live scenario injector" hidden>
+    <span class="inject-label">Inject live</span>
+    <button class="btn btn-sm" data-inject="short" type="button">+ Short (U1)</button>
+    <button class="btn btn-sm" data-inject="burst" type="button">+ Burst ×5 (U7)</button>
+    <button class="btn btn-sm" data-inject="bomb" type="button">+ Long Bomb (U3)</button>
+    <button class="btn btn-sm" data-inject="prefix" type="button">+ Prefix Twin (U8)</button>
+    <button class="btn btn-sm" data-inject="cancel" type="button">+ Rage Quit (U9)</button>
+    <button class="btn btn-sm" data-inject="storm" type="button">+ Retry Storm ×6 (U12)</button>
+    <button class="btn btn-sm inject-warn" data-inject="hog" type="button">+ Hog (U10)</button>
+    <span class="inject-status" id="inject-status"></span>
+  </section>
+
   <section class="hud" aria-label="System summary">
     <div class="hud-cell">
       <span class="hud-label">Active</span>

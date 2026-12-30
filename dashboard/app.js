@@ -1840,6 +1840,25 @@
         if (uid) togglePin(uid);
       });
     }
+    if (el.injectBar) {
+      el.injectBar.addEventListener("click", async (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest("button[data-inject]") : null;
+        if (!btn) return;
+        const scenario = btn.getAttribute("data-inject");
+        try {
+          const resp = await fetch("/api/inject", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ scenario }),
+          });
+          const data = await resp.json();
+          if (resp.ok) setText(el.injectStatus, `injected +${data.added} (${data.scenario})`);
+          else setText(el.injectStatus, `error: ${data.error || resp.status}`);
+        } catch (err) {
+          setText(el.injectStatus, `failed: ${err}`);
+        }
+      });
+    }
     document.addEventListener("keydown", (e) => {
       if (store.mode !== "replay" || e.defaultPrevented) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1907,6 +1926,7 @@
     }
     lv.afterEvent = maxEv;
     lv.afterTick = maxTk;
+    if (el.injectBar) el.injectBar.hidden = !snap.inject_enabled;
     if (snap.closed) {
       if (!lv.closed) {
         lv.closed = true;
@@ -1984,6 +2004,7 @@
   function initDom() {
     const ids = [
       "act-title", "act-sub", "mode-badge", "clock-label", "controls", "btn-play", "btn-step",
+      "inject-bar", "inject-status",
       "speed-select", "scrub", "hud-active", "hud-active-note", "hud-queued", "hud-queued-note",
       "hud-preempted", "hud-done", "hud-done-note", "hud-kv", "hud-kv-note", "hud-kv-bar",
       "hud-vram", "hud-vram-note", "hud-vram-alloc", "hud-vram-reserved", "hud-tps", "users-grid",
