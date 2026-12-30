@@ -71,6 +71,7 @@
     filterSig: null,
     kvSig: null,
     stageSig: null,
+    tlLanes: 0,
   };
 
   // Raw data (sorted views over the ingested events and ticks).
@@ -1471,7 +1472,15 @@
       `<text class="tl-now-label" x="${lx.toFixed(1)}" y="${H - 2}" text-anchor="${anchor}">t=${clock.toFixed(2)}s</text>`,
     );
 
+    const wasNearBottom =
+      el.timeline.scrollHeight <= el.timeline.clientHeight + 4 ||
+      el.timeline.scrollTop + el.timeline.clientHeight >= el.timeline.scrollHeight - 48;
+    const laneAdded = lanes.length > cache.tlLanes;
+    cache.tlLanes = lanes.length;
     el.timeline.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Request timeline">${parts.join("")}</svg>`;
+    if (laneAdded || wasNearBottom) {
+      el.timeline.scrollTop = el.timeline.scrollHeight;
+    }
   }
 
   function stLabel(state) {
