@@ -266,13 +266,7 @@ body {
 }
 
 .panel-users { grid-area: users; }
-.panel-inspector {
-  grid-area: inspector;
-  position: sticky;
-  top: 8px;
-  max-height: calc(100vh - 20px);
-  overflow-y: auto;
-}
+.panel-inspector { grid-area: inspector; }
 .panel-timeline { grid-area: timeline; }
 .panel-kvpool { grid-area: kvpool; }
 .panel-waterfall { grid-area: waterfall; }
