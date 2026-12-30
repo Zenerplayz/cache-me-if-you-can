@@ -104,6 +104,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/reset":
+            cb = self.server.on_reset
+            if cb is None:
+                self._send(404, {"error": "live reset not enabled"}, "application/json")
+                return
+            try:
+                self._send(200, cb(), "application/json")
+            except Exception as exc:
+                self._send(500, {"error": str(exc)}, "application/json")
+            return
         if parsed.path != "/api/inject":
             self._send(404, {"error": "not found", "path": parsed.path}, "application/json")
             return
@@ -139,6 +149,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         snap["mode"] = "live"
         snap["meta"] = self.server.meta
         snap["inject_enabled"] = self.server.on_inject is not None
+        snap["reset_gen"] = self.server.reset_gen
         self._send(200, snap, "application/json")
 
     def _handle_run(self) -> None:
@@ -159,6 +170,8 @@ def _make_server(host: str, port: int, static_dir: str | Path) -> ThreadingHTTPS
     httpd.meta = {}
     httpd.replay_payload = None
     httpd.on_inject = None
+    httpd.on_reset = None
+    httpd.reset_gen = 0
     return httpd
 
 
@@ -182,11 +195,13 @@ def start_live_server(
     host: str = "127.0.0.1",
     static_dir: str | Path | None = None,
     on_inject=None,
+    on_reset=None,
 ):
     httpd = _make_server(host, port, static_dir or STATIC_DIR)
     httpd.emitter = emitter
     httpd.meta = meta or {}
     httpd.on_inject = on_inject
+    httpd.on_reset = on_reset
     url = f"http://{host}:{httpd.server_address[1]}/"
     _serve_in_thread(httpd, url, open_browser)
     return httpd, url

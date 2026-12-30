@@ -71,11 +71,13 @@ def main() -> int:
 
     live_q: queue.Queue[Request] = queue.Queue()
     stop_event = threading.Event()
+    reset_event = threading.Event()
     counter = {"n": 0}
     lock = threading.Lock()
+    state = {"run_start": run_start, "emitter": emitter}
 
     def make_reqs(scenario: str) -> list[Request]:
-        now = time.perf_counter() - run_start
+        now = time.perf_counter() - state["run_start"]
         reqs: list[Request] = []
         with lock:
             def next_id(uid: str) -> str:
@@ -107,7 +109,7 @@ def main() -> int:
         scenario = str(body.get("scenario", "short"))
         reqs = make_reqs(scenario)
         for r in reqs:
-            emitter.event(
+            state["emitter"].event(
                 "ARRIVE",
                 r.request_id,
                 r.user_id,
@@ -122,6 +124,34 @@ def main() -> int:
             live_q.put(r)
         print(f"[inject] +{len(reqs)} ({scenario})", flush=True)
         return {"ok": True, "scenario": scenario, "added": len(reqs)}
+
+    def on_reset() -> dict:
+        with lock:
+            while not live_q.empty():
+                try:
+                    live_q.get_nowait()
+                except queue.Empty:
+                    break
+            counter["n"] = 0
+            old_em = state["emitter"]
+            new_start = time.perf_counter()
+            new_em = EventLog(
+                start_time=new_start,
+                events_path=out_dir / "events.jsonl",
+                telemetry_path=out_dir / "telemetry.jsonl",
+            )
+            state["run_start"] = new_start
+            state["emitter"] = new_em
+            server.attach_emitter(new_em)
+            httpd.emitter = new_em
+            httpd.reset_gen += 1
+            reset_event.set()
+            try:
+                old_em.close()
+            except Exception:
+                pass
+        print("[reset] cleared to 0 users", flush=True)
+        return {"ok": True, "reset_gen": httpd.reset_gen}
 
     meta = {
         "act": "sandbox",
@@ -141,6 +171,7 @@ def main() -> int:
         meta=meta,
         open_browser=not args.no_open,
         on_inject=on_inject,
+        on_reset=on_reset,
     )
     print(f"Live Chaos Sandbox ready at {url}  (Ctrl+C to stop)", flush=True)
 
@@ -148,12 +179,12 @@ def main() -> int:
     on_inject({"scenario": "short"})
 
     try:
-        server.run([], live_queue=live_q, stop_event=stop_event)
+        server.run([], live_queue=live_q, stop_event=stop_event, reset_event=reset_event)
     except KeyboardInterrupt:
         print("\nStopping sandbox ...")
     finally:
         stop_event.set()
-        emitter.close()
+        state["emitter"].close()
         httpd.shutdown()
     return 0
 

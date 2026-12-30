@@ -1842,6 +1842,18 @@
     }
     if (el.injectBar) {
       el.injectBar.addEventListener("click", async (e) => {
+        const resetBtn = e.target && e.target.closest ? e.target.closest("#btn-reset") : null;
+        if (resetBtn) {
+          try {
+            const resp = await fetch("/api/reset", { method: "POST" });
+            const data = await resp.json();
+            if (resp.ok) setText(el.injectStatus, "reset to 0 users");
+            else setText(el.injectStatus, `error: ${data.error || resp.status}`);
+          } catch (err) {
+            setText(el.injectStatus, `failed: ${err}`);
+          }
+          return;
+        }
         const btn = e.target && e.target.closest ? e.target.closest("button[data-inject]") : null;
         if (!btn) return;
         const scenario = btn.getAttribute("data-inject");
@@ -1914,6 +1926,24 @@
   function applyLiveSnapshot(snap) {
     const lv = store.live;
     if (!lv) return;
+    if (Number.isFinite(snap.reset_gen) && snap.reset_gen !== lv.resetGen) {
+      lv.resetGen = snap.reset_gen;
+      lv.afterEvent = 0;
+      lv.afterTick = 0;
+      lv.anchorElapsed = 0;
+      lv.anchorLocal = performance.now();
+      store.pinned = null;
+      store.clock = 0;
+      store.duration = 0.01;
+      for (const card of store.cards.values()) card.el.remove();
+      store.cards.clear();
+      ingest([], [], true);
+      populateFilters();
+      cache.wfSig = null;
+      cache.evSig = null;
+      cache.chartSig = null;
+      cache.kvSig = null;
+    }
     const events = Array.isArray(snap.events) ? snap.events : [];
     const ticks = Array.isArray(snap.ticks) ? snap.ticks : [];
     let maxEv = lv.afterEvent;
@@ -1964,6 +1994,7 @@
       anchorLocal: performance.now(),
       closed: false,
       errors: 0,
+      resetGen: 0,
     };
     store.duration = 0.01;
     applyMeta(firstSnap.meta || {});

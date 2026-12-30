@@ -429,7 +429,14 @@ class UnifiedServer:
 
     # ---------- main loop ----------
 
-    def run(self, requests: list[Request], on_result=None, live_queue=None, stop_event=None) -> None:
+    def run(
+        self,
+        requests: list[Request],
+        on_result=None,
+        live_queue=None,
+        stop_event=None,
+        reset_event=None,
+    ) -> None:
         if self._cuda:
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
@@ -457,6 +464,35 @@ class UnifiedServer:
         while True:
             if stop_event is not None and stop_event.is_set():
                 break
+            if reset_event is not None and reset_event.is_set():
+                from collections import deque
+
+                pending.clear()
+                self._rows.clear()
+                self._queue.clear()
+                self._swapped.clear()
+                self._active_prefill = None
+                self._user_served.clear()
+                self.pool.tables.clear()
+                self.pool.free_blocks = deque(range(self.pool.total_blocks))
+                self.pool.peak_used_blocks = 0
+                self.prefix_cache = RadixPrefixCache(self.pool)
+                self._step = 0
+                self.prefill_steps = 0
+                self.decode_steps = 0
+                self.admitted_count = 0
+                self.completed_count = 0
+                self.rejected_count = 0
+                self.cancelled_count = 0
+                self.preemptions = 0
+                self.resumes = 0
+                self.total_prompt_tokens = 0
+                self.prefilled_tokens = 0
+                self.peak_queue_depth = 0
+                self.max_batch = 0
+                self.max_prefill_step_ms = 0.0
+                reset_event.clear()
+                continue
             if live_queue is not None:
                 while not live_queue.empty():
                     try:

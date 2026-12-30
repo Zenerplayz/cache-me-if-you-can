@@ -186,6 +186,7 @@ body {
   margin-right: 4px;
 }
 .inject-warn { border-color: var(--state-failed); color: #e6b8ad; }
+.inject-reset { border-color: var(--border-hi); color: var(--text); margin-left: 6px; }
 .inject-status {
   margin-left: auto;
   font-family: var(--mono);
