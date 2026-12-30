@@ -140,6 +140,10 @@ Reuse matching KV prefixes across requests to reduce redundant computation and m
 
 Introduce bounded queues, admission policies, cancellation handling, and fair scheduling under overload. Against an `8× U12` retry storm + `U9` cancellation + late `U1`/`U4`, guarded admission caps peak queue depth (**10 → 3**), rejects **6** storm retries fast, frees `U9`'s blocks immediately at token 4, cuts non-storm wait **3.1×** (**2.736 s → 0.869 s**), and halves GPU steps (**133 → 61**). Write-up: [`docs/acts/act7_admission.md`](docs/acts/act7_admission.md).
 
+### Finale — Unified Serving Engine (`Acts 2–7` Combined)
+
+`UnifiedServer` (`src/engine/unified_server.py`) combines continuous batching, chunked prefill (`256` tok), paged `BlockPool` + fused Triton PagedAttention, LRU prefix eviction before CPU swap preemption, and guarded fair admission with immediate cancellation cleanup. On a 15-request full-cast stress test (`U1–U12`) inside a tight `320 × 16` (`60.0 MiB`) pool, every mechanism fires cleanly in **`3.51 s`** (`49.80 tok/s`, **`1,065.2 MiB` peak VRAM**, **`81.7 ms` max prefill step**, **`35.8 %` prefill saved**, `3/3` swaps, `1` cancel, `6` fast rejects, `0` OOMs). Write-up: [`docs/finale.md`](docs/finale.md).
+
 ---
 
 ## The Simulated Users

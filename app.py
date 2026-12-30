@@ -99,6 +99,14 @@ PRESETS: dict[str, Preset] = {
         single_run_flag="--mode",
         defaults=(("--mode", "both"), ("--storm", "8"), ("--max-queue-depth", "4"), ("--max-per-user-queue", "2"), ("--seed", "0")),
     ),
+    "act8": Preset(
+        key="act8",
+        act=8,
+        title="Finale — Unified Serving Engine",
+        summary="Acts 2-7 combined (Triton PagedAttn + chunked + radix + swap + fair admission).",
+        script="scripts/finale_unified.py",
+        defaults=(("--total-blocks", "320"), ("--chunk-size", "256"), ("--seed", "0")),
+    ),
 }
 
 
@@ -170,7 +178,7 @@ def interactive_menu(port: int = 8765) -> int:
     print("  [q] Quit")
     print()
 
-    choice = input("Pick a scenario [0-7, r, q]: ").strip().lower()
+    choice = input("Pick a scenario [0-8, r, q]: ").strip().lower()
     if choice in ("q", "quit", "exit", ""):
         return 0
 
@@ -213,7 +221,7 @@ def interactive_menu(port: int = 8765) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cache Me If You Can — Interactive Launcher")
-    parser.add_argument("--act", type=int, choices=range(0, 8), help="Run a specific act (0-7).")
+    parser.add_argument("--act", type=int, choices=range(0, 9), help="Run a specific act (0-8).")
     parser.add_argument("--replay", type=Path, help="Replay an existing run directory in Serving Inspector.")
     parser.add_argument("--list", action="store_true", help="List presets and saved runs, then exit.")
     parser.add_argument("--dry-run", action="store_true", help="Print the command without executing.")

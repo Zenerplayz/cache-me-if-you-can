@@ -662,6 +662,7 @@
     if (meta.preempt_mode) parts.push(`preempt=${meta.preempt_mode} (${meta.total_blocks} blk)`);
     if (meta.prefix_mode) parts.push(`prefix=${meta.prefix_mode} (${meta.total_blocks} blk)`);
     if (meta.admission_mode) parts.push(`admission=${meta.admission_mode} (${meta.total_blocks} blk)`);
+    if (meta.unified) parts.push(`unified (B=${meta.block_size}, ${meta.total_blocks} blk, chunk=${meta.chunk_size})`);
     if (meta.vram_fraction != null) parts.push(`VRAM cap ${(meta.vram_fraction * 100).toFixed(0)}%`);
     setText(el.actSub, parts.length ? parts.join(" · ") : "unknown run");
   }
