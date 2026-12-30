@@ -25,9 +25,12 @@ MODE_DESCRIPTIONS = {
         "carry empty padding up to the longest sequence in the batch."
     ),
     "paged": (
-        "Paged KV pool (after): pre-allocate a fixed-size BlockPool indexed by "
-        "per-request BlockTables. Blocks are allocated lazily and freed immediately "
-        "with zero tensor copying and explicit used/total accounting."
+        "Paged KV pool (pure PyTorch): pre-allocate a fixed-size BlockPool indexed by "
+        "per-request BlockTables. Zero padding waste, but gathers blocks in Python per step."
+    ),
+    "paged_triton": (
+        "Paged KV pool + fused Triton PagedAttention kernel: batched decode reads "
+        "scattered blocks directly from k_pool/v_pool with zero copies."
     ),
 }
 
@@ -57,7 +60,7 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--mode",
-        choices=["contiguous", "paged", "both"],
+        choices=["contiguous", "paged", "paged_triton", "both", "all"],
         default="both",
     )
     parser.add_argument("--block-size", type=int, default=16)
@@ -69,13 +72,18 @@ def main() -> int:
     parser.add_argument("--no-open", action="store_true")
     args = parser.parse_args()
 
-    modes = ["contiguous", "paged"] if args.mode == "both" else [args.mode]
+    if args.mode == "all":
+        modes = ["contiguous", "paged", "paged_triton"]
+    elif args.mode == "both":
+        modes = ["contiguous", "paged"]
+    else:
+        modes = [args.mode]
     if args.dashboard and len(modes) > 1:
-        print("--dashboard requires a single --mode (contiguous or paged).")
+        print("--dashboard requires a single --mode (contiguous, paged, or paged_triton).")
         return 1
 
     base = args.out if args.out is not None else ROOT / "runs" / "act4"
-    if args.mode == "both":
+    if len(modes) > 1:
         out_dirs = {m: base / m for m in modes}
     elif args.out is not None:
         out_dirs = {args.mode: base}
@@ -346,37 +354,30 @@ def main() -> int:
             except KeyboardInterrupt:
                 httpd.shutdown()
 
-    if len(modes) == 2:
-        c_s, p_s = summaries["contiguous"], summaries["paged"]
-        matched = sum(
-            1
-            for rid, text in outputs_by_mode["contiguous"].items()
-            if outputs_by_mode["paged"].get(rid) == text
-        )
-        total = len(outputs_by_mode["contiguous"])
-        comparison = {
-            "seed": args.seed,
-            "block_size": args.block_size,
-            "total_blocks": args.total_blocks,
-            "burst": args.burst,
-            "contiguous": c_s,
-            "paged": p_s,
-            "outputs_matched": matched,
-            "outputs_total": total,
-        }
+    if len(modes) >= 2:
         (base / "comparison.json").write_text(
-            json.dumps(comparison, indent=2) + "\n", encoding="utf-8"
+            json.dumps(
+                {
+                    "seed": args.seed,
+                    "block_size": args.block_size,
+                    "total_blocks": args.total_blocks,
+                    "burst": args.burst,
+                    **{m: summaries[m] for m in modes},
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
         )
         print()
-        print(f"Before / after (contiguous padded KV -> paged BlockPool B={args.block_size})")
-        print(f"{'metric':<32} {'contig':>10} {'paged':>10} {'delta':>10}")
-        print("-" * 66)
+        print(f"Comparison (B={args.block_size})")
+        hdr = f"{'metric':<30}" + "".join(f" {m:>13}" for m in modes)
+        print(hdr)
+        print("-" * len(hdr))
         for key, label, digits in COMPARISON_KEYS:
-            a, b = c_s.get(key), p_s.get(key)
-            delta = "n/a" if a is None or b is None else f"{b - a:+.{digits}f}"
-            print(f"{label:<32} {_fmt(a, digits):>10} {_fmt(b, digits):>10} {delta:>10}")
+            row = f"{label:<30}" + "".join(f" {_fmt(summaries[m].get(key), digits):>13}" for m in modes)
+            print(row)
         print()
-        print(f"Outputs match (paged vs contiguous): {matched}/{total}")
         print(f"Comparison written to {base / 'comparison.json'}")
     return 0
 

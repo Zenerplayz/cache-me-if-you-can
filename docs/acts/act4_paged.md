@@ -80,6 +80,33 @@ From `runs/act4/comparison.json` (`--seed 0`, `block_size=16`, `total_blocks=512
 
 In the paged replay, the HUD **KV pool** meter comes alive for the first time with live `used / 512` blocks and %, alongside the **KV blocks used** telemetry sparkline and `KV_ALLOC` / `KV_FREE` rows in the event stream.
 
+### Follow-up: Fused Triton PagedAttention (`--mode paged_triton`)
+
+Using `triton-windows 3.9.0`, `src/engine/paged_attention_triton.py` implements a fused decode kernel that reads scattered blocks directly from `k_pool` / `v_pool` via `block_table` with online softmax (zero block-gathering copies, `grid = (batch_size, num_q_heads)`).
+
+Isolated micro-benchmark (`scripts/bench_paged_attn.py`, Qwen2.5-0.5B shapes, RTX 4050 Laptop):
+
+| Batch | `seq_len` | `max_err` (bf16) | PyTorch `ref` (ms) | Triton (ms) | Speedup |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 256 | `0.00000` | 3.967 | 0.046 | **85.8×** |
+| 4 | 512 | `0.00000` | 20.390 | 0.082 | **249.7×** |
+| 8 | 512 | `0.00000` | 33.539 | 0.083 | **405.7×** |
+| 13 | 1024 | `0.00000` | 58.030 | 0.213 | **271.9×** |
+| 13 | 1867 | `0.00000` | 68.395 | 0.387 | **176.8×** |
+
+End-to-end 3-way Act 4 run (`scripts/act4_paged.py --mode all --seed 0`, Triton JIT warmed up before timing):
+
+| Metric | Contiguous padded | Paged (Python gather) | Paged + Triton |
+|---|---:|---:|---:|
+| Peak wasted KV (MiB / %) | 232.0 (81.1 %) | **1.9 (3.4 %)** | **1.9 (3.4 %)** |
+| Cache `torch.cat` copies | 20 | **0** | **0** |
+| Peak VRAM allocated (MiB) | 1,790.8 | **1,143.5** | **1,143.5** |
+| Peak VRAM reserved (MiB) | 2,064.0 | 1,212.0 | **1,190.0** |
+| Wall time (s) | 5.92 | 24.03 | **5.82** |
+| Output tok/s | 70.43 | 17.52 | **72.85** |
+
+`paged_triton` keeps **100 % of PagedAttention's VRAM savings** (`-647.3 MiB` allocated, `-874.0 MiB` reserved, `3.4 %` waste) while running **4.16× faster** than pure-PyTorch paged — and slightly **faster than `contiguous` (`5.82 s` vs `5.92 s`)**.
+
 ## 7. Next failure → Act 5 (Preemption & Offloading)
 
 The KV pool is now countable, bounded, and almost zero-waste (`3.4 %` slack). When real load genuinely exceeds `total_blocks` (for example `U5` and `U10` growing histories until `free_blocks == 0`), admission simply has to pause waiting requests — or crash if every active request keeps growing. **Act 5 — Preemption and Offloading** selects a victim's `BlockTable` and either **swaps** its blocks to CPU RAM or **discards and recomputes** them later, resuming transparently without losing tokens.

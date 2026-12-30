@@ -126,7 +126,7 @@ Break large prompt processing into smaller chunks to reduce interference with on
 
 ### Act 04 — Paged KV Cache
 
-Replace contiguous per-request KV reservations with fixed-size blocks and per-request block tables. Using a pre-allocated `BlockPool` (`512 × 16` tokens = `96.0 MiB`) against `U1–U5 + 8× U7`, KV waste drops from **81.1 % (`232.0 MiB`) to 3.4 % (`1.9 MiB`)**, `torch.cat` copies drop from **21 to 0**, and peak VRAM allocated drops from **1,790.8 to 1,143.5 MiB** (`-647.3 MiB`). Write-up: [`docs/acts/act4_paged.md`](docs/acts/act4_paged.md).
+Replace contiguous per-request KV reservations with fixed-size blocks and per-request block tables. Using a pre-allocated `BlockPool` (`512 × 16` tokens = `96.0 MiB`) against `U1–U5 + 8× U7`, KV waste drops from **81.1 % (`232.0 MiB`) to 3.4 % (`1.9 MiB`)**, `torch.cat` copies drop from **20 to 0**, and peak VRAM allocated drops from **1,790.8 to 1,143.5 MiB** (`-647.3 MiB`). With the fused **Triton PagedAttention** kernel (`--mode paged_triton`, `src/engine/paged_attention_triton.py`), decode reaches **85–406×** kernel speedup (`0.00000` bf16 error) and **72.85 tok/s** (`5.82 s`) — matching and beating `contiguous` (`70.43 tok/s`, `5.92 s`) while keeping the full VRAM win. Write-up: [`docs/acts/act4_paged.md`](docs/acts/act4_paged.md).
 
 ### Act 05 — Preemption and Offloading
 
