@@ -33,6 +33,8 @@ python app.py
 
 ### Serving Inspector Screenshots
 
+![Serving Inspector — Unified Engine with Character Stage](assets/screenshots/finale_characters.png)
+
 | Chunked Prefill (`Act 3`) | Paged KV Block Pool + CPU Swap (`Act 5`) |
 |---|---|
 | ![Act 3 Chunked Prefill](assets/screenshots/act3_chunked.png) | ![Act 5 KV Block Pool](assets/screenshots/act5_kv_pool.png) |
