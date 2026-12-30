@@ -1071,12 +1071,28 @@
       const v = cardView(req, clock);
       const barCls = v.indet ? "bar-fill indeterminate" : "bar-fill";
       const bw = v.indet ? 100 : clampPct(v.progress);
+      const tpot = reqTpot(req);
+      const lat = req.admitT != null ? Math.max(0, (req.finishT ?? clock) - req.admitT) : null;
+      const maxStr = req.maxTokens != null ? `${req.outputTokens}/${req.maxTokens} tok` : `${req.outputTokens} tok`;
+      const metricsLine =
+        `<span>TTFT <b>${req.ttft != null ? req.ttft.toFixed(3) : (req.firstTokenT != null && req.admitT != null ? (req.firstTokenT - req.admitT).toFixed(3) : "—")}</b> s</span>` +
+        `<span>TPOT <b>${tpot != null ? tpot.toFixed(4) : "—"}</b> s</span>` +
+        `<span>lat <b>${lat != null ? lat.toFixed(2) : "—"}</b> s</span>`;
+      const txtCls = v.promptStyle ? "stage-text prompt-preview" : "stage-text";
+      const kvStr = req.blocks != null ? `KV ${req.blocks} blk` : "KV n/a";
       return `<article class="stage-card state-${st.cls}${pinned}" data-user="${esc(req.userId)}" style="--id-color:${per.color}">` +
-        `<img class="stage-sprite" src="${charSrc(req.state)}" alt="${esc(st.label)}">` +
-        `<div class="stage-meta"><span class="stage-name">${esc(per.name)}</span>` +
-        `<span class="state-badge ${st.cls}">${esc(st.label)}</span></div>` +
+        `<div class="stage-top">` +
+          `<img class="stage-sprite" src="${charSrc(req.state)}" alt="${esc(st.label)}">` +
+          `<div class="stage-info">` +
+            `<div class="stage-meta"><span class="stage-name">${esc(per.name)}</span>` +
+            `<span class="state-badge ${st.cls}">${esc(st.label)}</span></div>` +
+            `<div class="stage-line">${esc(maxStr)}${v.right ? ` · ${esc(v.right)}` : ""}</div>` +
+            `<div class="stage-metrics">${metricsLine}</div>` +
+          `</div>` +
+        `</div>` +
         `<div class="bar"><div class="${barCls}" style="width:${bw.toFixed(1)}%"></div></div>` +
-        `<div class="stage-line">${esc(v.label)}${req.blocks != null ? ` · ${req.blocks} blk` : ""}</div>` +
+        `<div class="${txtCls}">${esc(v.text)}</div>` +
+        `<div class="stage-foot"><span>${esc(req.requestId)}</span><span>${esc(kvStr)}</span></div>` +
         `</article>`;
     }).join("");
     const dockHtml = exited.map((req) => {

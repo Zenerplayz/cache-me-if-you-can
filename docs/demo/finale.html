@@ -327,17 +327,16 @@ body {
 .users-stage-wrap { display: flex; flex-direction: column; gap: 8px; }
 .users-stage {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
   gap: 6px;
 }
 .stage-card {
   background: var(--panel-2);
   border: 1px solid var(--border);
   border-top: 2px solid var(--id-color, var(--border-hi));
-  padding: 7px 8px 8px;
+  padding: 6px 8px 7px;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 4px;
   cursor: pointer;
   min-width: 0;
@@ -347,17 +346,52 @@ body {
 .stage-card.pinned { border-color: var(--accent); background: #21201b; }
 .stage-card.state-failed { border-color: var(--state-failed); border-top-color: var(--state-failed); }
 .stage-card.state-queued { border-style: dashed; border-top-style: solid; }
+.stage-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .stage-sprite {
-  width: 78px;
-  height: 78px;
+  width: 62px;
+  height: 62px;
   object-fit: contain;
   display: block;
+  flex: 0 0 auto;
   background: var(--panel-2);
 }
+.stage-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
 .stage-card.state-decode .stage-sprite { animation: char-bob 0.9s ease-in-out infinite; }
 .stage-meta { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 4px; }
-.stage-name { font-weight: 700; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stage-line { font-family: var(--mono); font-size: 9.5px; color: var(--muted); width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-name { font-weight: 700; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-line { font-family: var(--mono); font-size: 9.5px; color: var(--muted); width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.stage-metrics b { color: var(--text); font-weight: 600; }
+.stage-text {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: #c8c5bc;
+  background: var(--well);
+  border: 1px solid var(--border-soft);
+  padding: 3px 5px;
+  min-height: 26px;
+  max-height: 38px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.stage-text.prompt-preview { color: var(--faint); }
+.stage-foot {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--faint);
+}
 .stage-card .bar { width: 100%; }
 
 .users-dock-head {
@@ -2046,12 +2080,28 @@ body {
       const v = cardView(req, clock);
       const barCls = v.indet ? "bar-fill indeterminate" : "bar-fill";
       const bw = v.indet ? 100 : clampPct(v.progress);
+      const tpot = reqTpot(req);
+      const lat = req.admitT != null ? Math.max(0, (req.finishT ?? clock) - req.admitT) : null;
+      const maxStr = req.maxTokens != null ? `${req.outputTokens}/${req.maxTokens} tok` : `${req.outputTokens} tok`;
+      const metricsLine =
+        `<span>TTFT <b>${req.ttft != null ? req.ttft.toFixed(3) : (req.firstTokenT != null && req.admitT != null ? (req.firstTokenT - req.admitT).toFixed(3) : "—")}</b> s</span>` +
+        `<span>TPOT <b>${tpot != null ? tpot.toFixed(4) : "—"}</b> s</span>` +
+        `<span>lat <b>${lat != null ? lat.toFixed(2) : "—"}</b> s</span>`;
+      const txtCls = v.promptStyle ? "stage-text prompt-preview" : "stage-text";
+      const kvStr = req.blocks != null ? `KV ${req.blocks} blk` : "KV n/a";
       return `<article class="stage-card state-${st.cls}${pinned}" data-user="${esc(req.userId)}" style="--id-color:${per.color}">` +
-        `<img class="stage-sprite" src="${charSrc(req.state)}" alt="${esc(st.label)}">` +
-        `<div class="stage-meta"><span class="stage-name">${esc(per.name)}</span>` +
-        `<span class="state-badge ${st.cls}">${esc(st.label)}</span></div>` +
+        `<div class="stage-top">` +
+          `<img class="stage-sprite" src="${charSrc(req.state)}" alt="${esc(st.label)}">` +
+          `<div class="stage-info">` +
+            `<div class="stage-meta"><span class="stage-name">${esc(per.name)}</span>` +
+            `<span class="state-badge ${st.cls}">${esc(st.label)}</span></div>` +
+            `<div class="stage-line">${esc(maxStr)}${v.right ? ` · ${esc(v.right)}` : ""}</div>` +
+            `<div class="stage-metrics">${metricsLine}</div>` +
+          `</div>` +
+        `</div>` +
         `<div class="bar"><div class="${barCls}" style="width:${bw.toFixed(1)}%"></div></div>` +
-        `<div class="stage-line">${esc(v.label)}${req.blocks != null ? ` · ${req.blocks} blk` : ""}</div>` +
+        `<div class="${txtCls}">${esc(v.text)}</div>` +
+        `<div class="stage-foot"><span>${esc(req.requestId)}</span><span>${esc(kvStr)}</span></div>` +
         `</article>`;
     }).join("");
     const dockHtml = exited.map((req) => {
